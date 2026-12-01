@@ -18,6 +18,7 @@
 #include "mako.h"
 #include "notification.h"
 #include "icon.h"
+#include "surface.h"
 #include "string-util.h"
 #include "wayland.h"
 
@@ -185,6 +186,7 @@ void close_notification(struct mako_notification *notif,
 		state->config.max_history <= 0) {
 		center_invalidate_notification(notif);
 		destroy_notification(notif);
+		trim_memory();
 		return;
 	}
 
@@ -208,6 +210,7 @@ void close_notification(struct mako_notification *notif,
 		destroy_notification(notif);
 	}
 
+	trim_memory();
 	emit_notifications_changed(state);
 }
 
@@ -225,6 +228,7 @@ void remove_history_notification(struct mako_state *state,
 
 	center_set_dirty(state);
 	emit_notifications_changed(state);
+	trim_memory();
 }
 
 void clear_history(struct mako_state *state) {
@@ -232,6 +236,7 @@ void clear_history(struct mako_state *state) {
 	wl_list_for_each_safe(notif, tmp, &state->history, link) {
 		remove_history_notification(state, notif);
 	}
+	trim_memory();
 }
 
 struct mako_notification *get_notification(struct mako_state *state,
@@ -289,6 +294,7 @@ void close_all_notifications(struct mako_state *state,
 	wl_list_for_each_safe(notif, tmp, &state->notifications, link) {
 		close_notification(notif, reason, add_to_history);
 	}
+	trim_memory();
 }
 
 static size_t trim_space(char *dst, const char *src) {

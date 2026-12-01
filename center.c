@@ -135,6 +135,7 @@ void center_set_visible(struct mako_state *state, bool visible) {
 		if (state->center_surface != NULL) {
 			destroy_surface(state->center_surface);
 		}
+		trim_memory();
 	}
 
 	// Existing toast surfaces need to be torn down or brought back.

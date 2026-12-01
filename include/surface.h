@@ -9,4 +9,7 @@ struct mako_surface;
 void destroy_surface(struct mako_surface *surface);
 struct mako_surface *create_surface(struct mako_state *state, const char *output,
 		enum zwlr_layer_shell_v1_layer layer, uint32_t anchor);
+
+// Return freed heap pages to the OS where the allocator supports it.
+void trim_memory(void);
 #endif

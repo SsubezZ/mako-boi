@@ -1,6 +1,10 @@
 #include <string.h>
 #include <stdlib.h>
 
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
 #include "mako.h"
 #include "notification.h"
 #include "surface.h"
@@ -66,6 +70,12 @@ void destroy_surface(struct mako_surface *surface) {
 	free(surface->configured_output);
 	wl_list_remove(&surface->link);
 	free(surface);
+}
+
+void trim_memory(void) {
+#if defined(__GLIBC__)
+	malloc_trim(0);
+#endif
 }
 
 struct mako_surface *create_surface(struct mako_state *state, const char *output,
