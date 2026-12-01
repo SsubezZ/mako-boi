@@ -501,7 +501,13 @@ static bool try_invoke_action_at(struct mako_notification *notif, int32_t x,
 void notification_handle_button(struct mako_notification *notif, uint32_t button,
 		enum wl_pointer_button_state state, int32_t x, int32_t y,
 		const struct mako_binding_context *ctx) {
-	if (state != WL_POINTER_BUTTON_STATE_PRESSED) {
+	if (state != WL_POINTER_BUTTON_STATE_RELEASED) {
+		return;
+	}
+
+	// Left clicks on a rendered action button invoke that specific action;
+	// other buttons keep their configured bindings.
+	if (button == BTN_LEFT && try_invoke_action_at(notif, x, y, ctx)) {
 		return;
 	}
 

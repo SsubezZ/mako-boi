@@ -37,22 +37,26 @@ Empty lines and lines that begin with # are ignored.
 
 # BINDING OPTIONS
 
-Bindings allow one to perform an action when an event is triggered.
+Bindings allow one to perform an action when an event is triggered. Pointer
+bindings run on button release, and touch bindings run on touch release. If
+action buttons are rendered, clicking or tapping a button invokes that action
+directly and overrides the configured binding; the binding still applies to
+clicks anywhere else on the notification.
 
 Supported options:
 
 *on-button-left*=_action_
-	Performs the action when the left pointer button is pressed.
+	Performs the action when the left pointer button is released.
 
 	Default: invoke-default-action
 
 *on-button-middle*=_action_
-	Performs the action when the middle pointer button is pressed.
+	Performs the action when the middle pointer button is released.
 
 	Default: none
 
 *on-button-right*=_action_
-	Performs the action when the right pointer button is pressed.
+	Performs the action when the right pointer button is released.
 
 	Default: dismiss
 
