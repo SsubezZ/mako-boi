@@ -75,6 +75,7 @@ void init_default_style(struct mako_style *style) {
 	style->outer_margin.right = 0;
 	style->outer_margin.bottom = 0;
 	style->outer_margin.left = 0;
+	style->exclusive_zone = 0;
 
 	style->margin.top = 10;
 	style->margin.right = 10;
@@ -236,6 +237,11 @@ bool apply_style(struct mako_style *target, const struct mako_style *style) {
 	if (style->spec.outer_margin) {
 		target->outer_margin = style->outer_margin;
 		target->spec.outer_margin = true;
+	}
+
+	if (style->spec.exclusive_zone) {
+		target->exclusive_zone = style->exclusive_zone;
+		target->spec.exclusive_zone = true;
 	}
 
 	if (style->spec.margin) {
@@ -414,6 +420,7 @@ bool apply_superset_style(
 	target->spec.width = true;
 	target->spec.height = true;
 	target->spec.outer_margin = true;
+	target->spec.exclusive_zone = true;
 	target->spec.margin = true;
 	target->spec.padding = true;
 	target->spec.border_size = true;
@@ -425,6 +432,11 @@ bool apply_superset_style(
 	target->spec.actions = true;
 	target->spec.history = true;
 	target->spec.format = true;
+
+	// The exclusive zone applies to the whole layer surface, so use the
+	// global value directly. Combining it like the per-notification values
+	// would swallow explicit 0 and -1 values.
+	target->exclusive_zone = global_criteria(config)->style.exclusive_zone;
 
 	free(target->format);
 
@@ -572,6 +584,9 @@ static bool apply_style_option(struct mako_style *style, const char *name,
 		return spec->height = parse_int_ge(value, &style->height, 1);
 	} else if (strcmp(name, "outer-margin") == 0) {
 		return spec->outer_margin = parse_directional(value, &style->outer_margin);
+	} else if (strcmp(name, "exclusive-zone") == 0) {
+		return spec->exclusive_zone =
+			parse_int_ge(value, &style->exclusive_zone, -1);
 	} else if (strcmp(name, "margin") == 0) {
 		return spec->margin = parse_directional(value, &style->margin);
 	} else if (strcmp(name, "padding") == 0) {
@@ -902,6 +917,7 @@ int parse_config_arguments(struct mako_config *config, int argc, char **argv) {
 		{"width", required_argument, 0, 0},
 		{"height", required_argument, 0, 0},
 		{"outer-margin", required_argument, 0, 0},
+		{"exclusive-zone", required_argument, 0, 0},
 		{"margin", required_argument, 0, 0},
 		{"padding", required_argument, 0, 0},
 		{"border-size", required_argument, 0, 0},

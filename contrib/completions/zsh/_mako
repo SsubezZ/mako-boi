@@ -12,6 +12,8 @@ _arguments \
     '--text-color[Text color.]:color:' \
     '--width[Notification width.]:width:' \
     '--height[Max notification height.]:height:' \
+    '--outer-margin[Margin outside the whole notification list, comma separated.]:margin:' \
+    '--exclusive-zone[Layer surface exclusive zone. Use -1 to ignore other exclusive zones.]:zone:' \
     '--margin[Margin values, comma separated. Up to four values, with the same meaning as in CSS.]:margin:' \
     '--padding[Padding values, comma separated. Up to four values, with the same meaning as in CSS.]:padding:' \
     '--border-size[Border size.]:size:' \

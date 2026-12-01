@@ -24,6 +24,8 @@ static const char usage[] =
 	"      --outer-margin <px>[,<px>...]   Outer margin values, comma separated.\n"
 	"                                      Up to four values, with the same\n"
 	"                                      meaning as in CSS.\n"
+	"      --exclusive-zone <zone>         Layer surface exclusive zone.\n"
+	"                                      Use -1 to ignore other exclusive zones.\n"
 	"      --margin <px>[,<px>...]         Margin values, comma separated.\n"
 	"                                      Up to four values, with the same\n"
 	"                                      meaning as in CSS.\n"

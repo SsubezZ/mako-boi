@@ -151,6 +151,19 @@ Supported actions:
 
 	Default: 0
 
+*exclusive-zone*=_zone_
+	Set the layer surface's exclusive zone. A value of 0 reserves no space,
+	but still respects the exclusive zones of other layer surfaces such as
+	panels. A value of 1 avoids the one-pixel gap that some compositors leave
+	for zero-zone layer surfaces. A negative value makes mako ignore those
+	zones, so _margin=0_ and _outer-margin=0_ can put notifications flush
+	against the screen edge.
+
+	Note that _margin_ and _outer-margin_ are applied inside the layer
+	surface; they cannot remove a gap imposed by the compositor.
+
+	Default: 0
+
 *margin*=_directional_
 	Set margin of each edge to the size specified by _directional_. See
 	*DIRECTIONAL VALUES* for more information.
@@ -173,6 +186,8 @@ Supported actions:
 
 *border-color*=_color_
 	Set popup border color to _color_. See *COLORS* for more information.
+	A transparent or semi-transparent border can look like a gap when the
+	notification is flush against the screen edge.
 
 	Default: #4C7899FF
 

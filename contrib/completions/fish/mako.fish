@@ -13,6 +13,8 @@ complete -c mako -l background-color -d 'Background color in #RRGGBB[AA]' -x
 complete -c mako -l text-color -d 'Text color in #RRGGBB[AA]' -x
 complete -c mako -l width -d 'Notification width in px' -x
 complete -c mako -l height -d 'Max notification height in px' -x
+complete -c mako -l outer-margin -d 'Outer margin values in px, comma separated' -x
+complete -c mako -l exclusive-zone -d 'Layer surface exclusive zone; -1 ignores other zones' -x
 complete -c mako -l margin -d 'Margin values in px, comma separated' -x
 complete -c mako -l padding -d 'Padding values in px, comma separated' -x
 complete -c mako -l border-size -d 'Border size in px' -x

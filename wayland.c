@@ -679,6 +679,8 @@ static void send_frame(struct mako_surface *surface) {
 
 		zwlr_layer_surface_v1_set_size(surface->layer_surface, width, height);
 		zwlr_layer_surface_v1_set_anchor(surface->layer_surface, surface->anchor);
+		zwlr_layer_surface_v1_set_exclusive_zone(surface->layer_surface,
+			style->exclusive_zone);
 		zwlr_layer_surface_v1_set_margin(surface->layer_surface,
 			style->outer_margin.top, style->outer_margin.right,
 			style->outer_margin.bottom, style->outer_margin.left);
