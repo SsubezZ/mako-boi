@@ -8,6 +8,40 @@ end
 
 complete -c mako -s h -l help -d 'Show help and exit'
 complete -c mako -s c -l config -d 'Path to config file' -r
+complete -c mako -l center -d 'Open the notification center at startup' -xa '1 0'
+complete -c mako -l center-fit-height -d 'Fit the center to the available height' -xa '1 0'
+complete -c mako -l center-full-height -d 'Alias for center-fit-height' -xa '1 0'
+complete -c mako -l center-show-history -d 'Show timed-out notifications in the center' -xa '1 0'
+complete -c mako -l center-label -d 'Center header label' -x
+complete -c mako -l center-dismiss-label -d 'Center dismiss button label' -x
+complete -c mako -l center-header-spacing -d 'Space below the center header in px' -x
+complete -c mako -l center-scroll-step -d 'Center scroll step in px' -x
+complete -c mako -l center-width -d 'Center width in px' -x
+complete -c mako -l center-height -d 'Center height in px' -x
+complete -c mako -l center-anchor -d 'Center position on output' -x
+complete -c mako -l center-layer -d 'Center layer' -x
+complete -c mako -l center-output -d 'Output on which to show the center' -xa '(complete_outputs)'
+complete -c mako -l center-outer-margin -d 'Center outer margin values in px' -x
+complete -c mako -l center-exclusive-zone -d 'Center layer surface exclusive zone' -x
+complete -c mako -l center-margin -d 'Center notification margin values in px' -x
+complete -c mako -l center-padding -d 'Center padding values in px' -x
+complete -c mako -l center-background-color -d 'Center background color' -x
+complete -c mako -l center-text-color -d 'Center header text color' -x
+complete -c mako -l center-border-color -d 'Center border color' -x
+complete -c mako -l center-border-size -d 'Center border size in px' -x
+complete -c mako -l center-border-radius -d 'Center border radius values in px' -x
+complete -c mako -l center-dismiss-button-background-color -d 'Center dismiss button background color' -x
+complete -c mako -l center-dismiss-button-text-color -d 'Center dismiss button text color' -x
+complete -c mako -l center-dismiss-button-padding -d 'Center dismiss button padding values' -x
+complete -c mako -l center-dismiss-button-spacing -d 'Center dismiss button spacing' -x
+complete -c mako -l center-dismiss-button-radius -d 'Center dismiss button radius' -x
+complete -c mako -l center-dismiss-button-border-color -d 'Center dismiss button border color' -x
+complete -c mako -l center-dismiss-button-border-size -d 'Center dismiss button border size' -x
+complete -c mako -l center-dismiss-button-text-alignment -d 'Center dismiss button text alignment' -x
+complete -c mako -l center-dismiss-button-hover-background-color -d 'Center dismiss button hover background color' -x
+complete -c mako -l center-dismiss-button-hover-text-color -d 'Center dismiss button hover text color' -x
+complete -c mako -l center-dismiss-button-hover-border-color -d 'Center dismiss button hover border color' -x
+complete -c mako -l center-dismiss-button-hover-pointer -d 'Show pointer over center dismiss button' -xa '1 0'
 complete -c mako -l font -d 'Font family and size' -x
 complete -c mako -l background-color -d 'Background color in #RRGGBB[AA]' -x
 complete -c mako -l text-color -d 'Text color in #RRGGBB[AA]' -x

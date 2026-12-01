@@ -7,6 +7,40 @@
 
 _arguments \
     '-h[Show help message and quit.]' '--help[Show help message and quit.]' \
+    '--center[Open the notification center at startup.]:enabled:(0 1)' \
+    '--center-fit-height[Fit the center to the available height, ignoring center-height.]:enabled:(0 1)' \
+    '--center-full-height[Alias for center-fit-height.]:enabled:(0 1)' \
+    '--center-show-history[Show timed-out notifications in the center.]:enabled:(0 1)' \
+    '--center-label[Text shown in the center header.]:label:' \
+    '--center-dismiss-label[Label of the center dismiss button.]:label:' \
+    '--center-header-spacing[Space below the center header in px.]:spacing:' \
+    '--center-scroll-step[Center scroll step in px.]:step:' \
+    '--center-width[Center width in px.]:width:' \
+    '--center-height[Center height in px.]:height:' \
+    '--center-anchor[Position of the center on output.]:position:(top-right bottom-right bottom-center bottom-left top-left top-center center-right center-left center)' \
+    '--center-layer[Layer for the center.]:layer:(background bottom top overlay)' \
+    '--center-output[Output on which to show the center.]:name:' \
+    '--center-outer-margin[Margin outside the center surface.]:margin:' \
+    '--center-exclusive-zone[Center layer surface exclusive zone.]:zone:' \
+    '--center-margin[Margin around center notification cards.]:margin:' \
+    '--center-padding[Padding inside the center surface.]:padding:' \
+    '--center-background-color[Center background color.]:color:' \
+    '--center-text-color[Center header text color.]:color:' \
+    '--center-border-color[Center border color.]:color:' \
+    '--center-border-size[Center border size in px.]:size:' \
+    '--center-border-radius[Center corner radius values in px.]:radius:' \
+    '--center-dismiss-button-background-color[Center dismiss button background color.]:color:' \
+    '--center-dismiss-button-text-color[Center dismiss button text color.]:color:' \
+    '--center-dismiss-button-padding[Center dismiss button padding values.]:padding:' \
+    '--center-dismiss-button-spacing[Center dismiss button spacing.]:spacing:' \
+    '--center-dismiss-button-radius[Center dismiss button radius in px.]:radius:' \
+    '--center-dismiss-button-border-color[Center dismiss button border color.]:color:' \
+    '--center-dismiss-button-border-size[Center dismiss button border size in px.]:size:' \
+    '--center-dismiss-button-text-alignment[Center dismiss button label alignment.]:alignment:(left center right)' \
+    '--center-dismiss-button-hover-background-color[Center dismiss button hover background color.]:color:' \
+    '--center-dismiss-button-hover-text-color[Center dismiss button hover text color.]:color:' \
+    '--center-dismiss-button-hover-border-color[Center dismiss button hover border color.]:color:' \
+    '--center-dismiss-button-hover-pointer[Show pointer over center dismiss button.]:enabled:(0 1)' \
     '--font[Font family and size.]:font:' \
     '--background-color[Background color.]:color:' \
     '--text-color[Text color.]:color:' \

@@ -83,6 +83,14 @@ Sends IPC commands to the running mako daemon via dbus.
 	*-j*
 		Use JSON output.
 
+*dnd* [on|off|toggle|status]
+	Toggle or query Do Not Disturb mode. Without an argument,
+	the mode is toggled.
+
+*center* [show|hide|toggle]
+	Show, hide or toggle the notification center. Without an argument, the
+	center is toggled.
+
 *reload*
 	Reloads the configuration file.
 

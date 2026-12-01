@@ -35,6 +35,136 @@ Empty lines and lines that begin with # are ignored.
 
 	Default: none
 
+# NOTIFICATION CENTER
+
+The notification center is a dedicated surface which lists active
+notifications, followed by timed-out notifications which are still in the
+history buffer. Dismissed notifications are not listed. While the center is
+open, notifications are drawn in it instead of as separate toasts.
+
+The center can be controlled at runtime with *makoctl*(1), or over D-Bus via
+the _SetCenterVisible_ method and the _CenterVisible_ property.
+
+*center*=0|1
+	Open the notification center at startup.
+
+	Default: 0
+
+*center-show-history*=0|1
+	Include timed-out notifications from the history buffer in the center.
+	The number of such notifications is bounded by _max-history_.
+
+	Default: 1
+
+*center-label*=text
+	Text shown at the left of the center header. Pango markup is supported
+	when _center-markup_ is enabled.
+
+	Default: Notifications
+
+*center-dismiss-label*=text
+	Label of the header button which dismisses all notifications and clears
+	the history buffer. Pango markup is supported when _center-markup_ is
+	enabled.
+
+	Default: Dismiss
+
+*center-header-spacing*=px
+	Space between the center header and the notification list.
+
+	Default: 8
+
+*center-scroll-step*=px
+	Scroll distance for one wheel step in the center.
+
+	Default: 40
+
+*center-fit-height*=0|1
+	Stretch the center to the full available height. When enabled,
+	_center-height_ is ignored and both vertical edges are anchored.
+
+	Default: 0
+
+*center-full-height*=0|1
+	Alias for _center-fit-height_. Stretch the center to the full available
+	height, ignoring _center-height_.
+
+	Default: 0
+
+The center is configured with its own style. Any *STYLE OPTIONS* may be used
+with a _center-_ prefix. The most relevant ones are listed below.
+
+*center-width*=px
+	Center width. The center always grows to fit the widest notification plus
+	its margins and the panel padding, so a smaller value is ignored.
+
+	Default: 400
+
+*center-height*=px
+	Center height.
+
+	Default: 600
+
+*center-anchor*=position
+	Center position on the output. Accepts the same values as _anchor_.
+
+	Default: top-right
+
+*center-layer*=layer
+	Center layer. Accepts the same values as _layer_.
+
+	Default: top
+
+*center-output*=name
+	Output on which to show the center. If empty, the focused output is used.
+
+	Default: ""
+
+*center-outer-margin*=_directional_
+	Margin outside the center surface. See *DIRECTIONAL VALUES*.
+
+	Default: 0
+
+*center-exclusive-zone*=zone
+	Layer surface exclusive zone for the center. Use -1 to ignore other
+	exclusive zones.
+
+	Default: 0
+
+*center-margin*=_directional_
+	Margin around notification cards inside the center.
+
+	Default: 10
+
+*center-padding*=_directional_
+	Padding inside the center surface.
+
+	Default: 10
+
+*center-border-size*=px
+*center-border-color*=color
+*center-border-radius*=_directional_
+	Border and rounded corners of the center surface.
+
+	Defaults: 2, #4C7899FF, 8
+
+*center-background-color*=color
+*center-text-color*=color
+*center-font*=font
+	Background, header text color and font for the center.
+
+	Defaults: #1E1E2EDD, #FFFFFFFF, sans 11
+
+The header Dismiss button uses the same styling as notification action
+buttons, with the following _center-_ prefixed options:
+_action-button-background-color_, _action-button-text-color_,
+_action-button-padding_, _action-button-spacing_, _action-button-radius_,
+_action-button-border-color_, _action-button-border-size_,
+_action-button-text-alignment_, _action-button-hover-background-color_,
+_action-button-hover-text-color_, _action-button-hover-border-color_ and
+_action-button-hover-pointer_. Their defaults match the unprefixed action
+button options.
+
 # BINDING OPTIONS
 
 Bindings allow one to perform an action when an event is triggered. Pointer
@@ -213,25 +343,25 @@ Supported actions:
 
 	Default: over #5588AAFF
 
-*progress-full-color*=*_color_*
+*progress-full-color*=_color_
 	Color of the full-width track drawn behind *progress-color*, so the
 	unfilled portion of the bar is visible. See *COLORS* for more
 	information.
 
 	Default: #00000080
 
-*progress-height*=*_px_*
+*progress-height*=_px_
 	Height of the progress bar, drawn between the notification text and the
 	action buttons.
 
 	Default: 4
 
-*progress-radius*=*_px_*
+*progress-radius*=_px_
 	Corner radius of the progress bar.
 
 	Default: 0
 
-*progress-spacing*=*_px_*
+*progress-spacing*=_px_
 	Space between the text and the progress bar, and between the progress
 	bar and the action buttons.
 
@@ -292,40 +422,40 @@ Supported actions:
 
 	Default: 1
 
-*action-button-background-color*=*_color_*
+*action-button-background-color*=_color_
 	Background color of action buttons. See *COLORS* for more information.
 
 	Default: #4C7899FF
 
-*action-button-text-color*=*_color_*
+*action-button-text-color*=_color_
 	Text color of action buttons. See *COLORS* for more information.
 
 	Default: #FFFFFFFF
 
-*action-button-padding*=*_directional_*
+*action-button-padding*=_directional_
 	Padding inside each action button, and the minimum space between the
 	button label and its edges. See *DIRECTIONAL VALUES* for more information.
 
 	Default: 3 8
 
-*action-button-spacing*=*_px_*
+*action-button-spacing*=_px_
 	Space between adjacent action buttons, and between the text and the
 	action buttons.
 
 	Default: 5
 
-*action-button-radius*=*_px_*
+*action-button-radius*=_px_
 	Corner radius of action buttons.
 
 	Default: 3
 
-*action-button-border-color*=*_color_*
+*action-button-border-color*=_color_
 	Border color of action buttons. See *COLORS* for more information. Only
 	used when *action-button-border-size* is greater than zero.
 
 	Default: #4C7899FF
 
-*action-button-border-size*=*_px_*
+*action-button-border-size*=_px_
 	Border size of action buttons. The border is drawn inside the button.
 
 	Default: 0
@@ -335,18 +465,18 @@ Supported actions:
 
 	Default: center
 
-*action-button-hover-background-color*=*_color_*
+*action-button-hover-background-color*=_color_
 	Background color of an action button while the pointer is over it. See
 	*COLORS* for more information.
 
 	Default: #5D8CAEFF
 
-*action-button-hover-text-color*=*_color_*
+*action-button-hover-text-color*=_color_
 	Label color of an action button while the pointer is over it.
 
 	Default: #FFFFFFFF
 
-*action-button-hover-border-color*=*_color_*
+*action-button-hover-border-color*=_color_
 	Border color of an action button while the pointer is over it. Only used
 	when *action-button-border-size* is greater than zero.
 

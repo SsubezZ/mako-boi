@@ -1,6 +1,6 @@
 function __fish_makoctl_complete_no_subcommand
 	for i in (commandline -opc)
-		if contains -- $i dismiss restore invoke menu list reload mode help
+		if contains -- $i dismiss restore invoke menu list history center reload mode help
 			return 1
 		end
 	end
@@ -13,6 +13,8 @@ complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a invoke -d 'Inv
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a menu -d 'Use a program to select one action to be invoked on the notification (the last one if none is given)' -x
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a list -d 'List notifications' -x
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a history -d 'List history' -x
+complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a center -d 'Show, hide or toggle the notification center' -x
+complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a dnd -d 'Toggle or query Do Not Disturb mode' -x
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a reload -d 'Reload the configuration file' -x
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a mode -d 'List, activate, or deactivate modes' -x
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a help -d 'Show help message and quit' -x
@@ -28,4 +30,6 @@ complete -c makoctl -n '__fish_seen_subcommand_from mode' -s a -d "Add mode" -x
 complete -c makoctl -n '__fish_seen_subcommand_from mode' -s r -d "Remove mode" -x
 complete -c makoctl -n '__fish_seen_subcommand_from mode' -s t -d "Toggle mode" -x
 complete -c makoctl -n '__fish_seen_subcommand_from mode' -s s -d "Set mode" -x
+complete -c makoctl -n '__fish_seen_subcommand_from center' -a 'show hide toggle' -d 'Center action' -x
+complete -c makoctl -n '__fish_seen_subcommand_from dnd' -a 'on off toggle status' -d 'DND action' -x
 

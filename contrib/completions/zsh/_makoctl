@@ -9,6 +9,8 @@ makoctl_cmds=(
 	'menu:Use a program to select one action to be invoked on the notification'
 	'list:Retrieve a list of current notifications'
 	'history:Retrieve a list of dismissed notifications'
+	'center:Show, hide or toggle the notification center'
+	'dnd:Toggle or query Do Not Disturb mode'
 	'reload:Reload the configuration file'
 	'mode:List, activate, or deactivate modes'
 	'help:Show help message and quit'
@@ -46,6 +48,14 @@ else
 						   '*-r[Remove mode]:mode:' \
 						   '*-t[Toggle mode]:mode:' \
 						   '*-s[Set mode]:mode:'
+				;;
+			center)
+				_arguments -s \
+						   '*:center action:(show hide toggle)'
+				;;
+			dnd)
+				_arguments -s \
+						   '*:dnd action:(on off toggle status)'
 				;;
 		esac
 	fi

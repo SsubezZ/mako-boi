@@ -10,6 +10,41 @@ _mako()
     '-h'
     '--config'
     '-c'
+    '--center'
+    '--center-fit-height'
+    '--center-full-height'
+    '--center-show-history'
+    '--center-label'
+    '--center-dismiss-label'
+    '--center-header-spacing'
+    '--center-scroll-step'
+    '--center-width'
+    '--center-height'
+    '--center-anchor'
+    '--center-layer'
+    '--center-output'
+    '--center-font'
+    '--center-background-color'
+    '--center-text-color'
+    '--center-border-color'
+    '--center-border-size'
+    '--center-border-radius'
+    '--center-outer-margin'
+    '--center-exclusive-zone'
+    '--center-margin'
+    '--center-padding'
+    '--center-dismiss-button-background-color'
+    '--center-dismiss-button-text-color'
+    '--center-dismiss-button-border-color'
+    '--center-dismiss-button-border-size'
+    '--center-dismiss-button-padding'
+    '--center-dismiss-button-spacing'
+    '--center-dismiss-button-radius'
+    '--center-dismiss-button-text-alignment'
+    '--center-dismiss-button-hover-background-color'
+    '--center-dismiss-button-hover-text-color'
+    '--center-dismiss-button-hover-border-color'
+    '--center-dismiss-button-hover-pointer'
     '--background-color'
     '--text-color'
     '--width'
@@ -55,22 +90,22 @@ _mako()
       COMPREPLY=($(compgen -f -- "$cur"))
       return
       ;;
-    --icons|--markup|--actions|--action-buttons|--action-button-hover-pointer|--history|--ignore-timeout)
+    --center|--center-fit-height|--center-full-height|--center-show-history|--center-icons|--center-markup|--center-actions|--center-dismiss-buttons|--center-dismiss-button-hover-pointer|--center-invisible|--center-history|--center-ignore-timeout|--icons|--markup|--actions|--action-buttons|--action-button-hover-pointer|--history|--ignore-timeout)
       COMPREPLY=($(compgen -W "0 1" -- "$cur"))
       return
       ;;
-    --output)
+    --output|--center-output)
       local outputs
       outputs="$(swaymsg -t get_outputs 2>/dev/null | \
               jq -r '.[] | select(.active) | "\(.name)\t\(.make) \(.model)"' 2>/dev/null)"
       COMPREPLY=($(compgen -W "$outputs" -- "$cur"))
       return
       ;;
-    --layer)
+    --layer|--center-layer)
       COMPREPLY=($(compgen -W "background bottom top overlay" -- "$cur"))
       return
       ;;
-    --anchor)
+    --anchor|--center-anchor)
       local pos
       pos=(
         'top-right'

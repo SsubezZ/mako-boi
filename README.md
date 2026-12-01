@@ -1,6 +1,6 @@
 # mako-boi
 
-A lightweight notification daemon for Wayland. This fork has support for action-buttons, progress-bar with customizations and some fixes and behaviours I prefer.
+A lightweight notification daemon for Wayland. This fork has support for action-buttons, control-center like swaync, progress-bar with customizations and some fixes and behaviours I prefer.
 
 <p align="center">
 <img width="519" height="340" alt="mako-showcase" src="https://github.com/user-attachments/assets/a57b4271-b0b6-4986-bc9f-b732b3761529" />

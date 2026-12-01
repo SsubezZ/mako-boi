@@ -65,6 +65,44 @@ history=1
 # something else. Check border-color alpha first if you see a thin gap.
 exclusive-zone=0
 
+# Notification center. Use `makoctl center [show|hide|toggle]` to open it.
+# While open, active notifications are listed in the center instead of as
+# separate toasts. Expired notifications still in history are also listed.
+center=0
+center-fit-height=0
+center-full-height=0
+center-show-history=1
+center-label=Notifications
+center-dismiss-label=Dismiss
+center-header-spacing=8
+center-scroll-step=40
+center-width=400
+center-height=600
+center-anchor=top-right
+center-layer=top
+center-outer-margin=10
+center-exclusive-zone=0
+center-margin=10
+center-padding=10
+center-border-size=1
+center-border-color=#89B4FAFF
+center-border-radius=8
+center-background-color=#1E1E2EDD
+center-text-color=#CDD6F4FF
+center-font=sans 11
+center-dismiss-button-background-color=#89B4FAFF
+center-dismiss-button-text-color=#11111BFF
+center-dismiss-button-padding=4,10
+center-dismiss-button-spacing=6
+center-dismiss-button-radius=4
+center-dismiss-button-border-size=1
+center-dismiss-button-border-color=#89B4FAFF
+center-dismiss-button-text-alignment=center
+center-dismiss-button-hover-background-color=#BAC2DEFF
+center-dismiss-button-hover-text-color=#11111BFF
+center-dismiss-button-hover-border-color=#BAC2DEFF
+center-dismiss-button-hover-pointer=1
+
 # Pointer bindings run on button release. Clicking an action button invokes
 # that action directly instead of the binding below.
 on-button-left=invoke-default-action
