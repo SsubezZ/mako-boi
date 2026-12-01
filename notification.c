@@ -128,6 +128,8 @@ struct mako_notification *create_notification(struct mako_state *state) {
 }
 
 void destroy_notification(struct mako_notification *notif) {
+	clear_notification_hover(notif);
+
 	wl_list_remove(&notif->link);
 
 	reset_notification(notif);
@@ -149,6 +151,7 @@ void close_notification(struct mako_notification *notif,
 		bool add_to_history) {
 	struct mako_state *state = notif->state;
 
+	clear_notification_hover(notif);
 	notify_notification_closed(notif, reason);
 	wl_list_remove(&notif->link);  // Remove so regrouping works...
 	wl_list_init(&notif->link);  // ...but destroy will remove again.

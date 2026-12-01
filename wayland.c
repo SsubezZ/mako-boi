@@ -345,6 +345,11 @@ static void pointer_handle_button(void *data, struct wl_pointer *wl_pointer,
 	struct mako_seat *seat = data;
 	struct mako_state *state = seat->state;
 
+	seat->pointer.serial = serial;
+	// The action may close the notification, so drop the hover reference
+	// before invoking anything. update_action_hover re-detects it afterwards.
+	clear_action_hover(seat);
+
 	const struct mako_binding_context ctx = {
 		.surface = seat->pointer.surface,
 		.seat = seat,
