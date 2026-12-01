@@ -54,6 +54,15 @@ void init_default_config(struct mako_config *config) {
 	new_criteria->style.spec.format = true;
 	new_criteria->raw_string = strdup("(default hidden)");
 
+	// Hide notifications while Do Not Disturb mode is active.
+	new_criteria = create_criteria(config);
+	init_empty_style(&new_criteria->style);
+	new_criteria->mode = strdup("do-not-disturb");
+	new_criteria->spec.mode = true;
+	new_criteria->style.invisible = true;
+	new_criteria->style.spec.invisible = true;
+	new_criteria->raw_string = strdup("(default do-not-disturb)");
+
 	init_empty_style(&config->superstyle);
 
 	init_default_style(&config->center_style);

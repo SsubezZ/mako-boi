@@ -910,6 +910,120 @@ static int run_mode(sd_bus *bus, int argc, char *argv[]) {
 	return 0;
 }
 
+static int run_dnd(sd_bus *bus, int argc, char *argv[]) {
+	const char *mode = "do-not-disturb";
+	const char *action = "toggle";
+
+	if (argc > 1) {
+		if (strcmp(argv[1], "on") == 0 ||
+				strcmp(argv[1], "enable") == 0) {
+			action = "on";
+		} else if (strcmp(argv[1], "off") == 0 ||
+				strcmp(argv[1], "disable") == 0) {
+			action = "off";
+		} else if (strcmp(argv[1], "toggle") == 0) {
+			action = "toggle";
+		} else if (strcmp(argv[1], "status") == 0) {
+			action = "status";
+		} else {
+			fprintf(stderr, "Usage: makoctl dnd [on|off|toggle|status]\n");
+			return -EINVAL;
+		}
+	}
+
+	sd_bus_message *reply = NULL;
+	int ret = call_method(bus, "ListModes", &reply, "");
+	if (ret < 0) {
+		return ret;
+	}
+
+	char **modes = NULL;
+	ret = sd_bus_message_read_strv(reply, &modes);
+	if (ret < 0) {
+		log_neg_errno(ret, "sd_bus_message_read_strv() failed");
+		sd_bus_message_unref(reply);
+		return ret;
+	}
+
+	int modes_len = 0;
+	while (modes != NULL && modes[modes_len] != NULL) {
+		modes_len++;
+	}
+
+	int present = find_mode(modes, modes_len, mode);
+	if (strcmp(action, "status") == 0) {
+		printf("%s\n", present >= 0 ? "on" : "off");
+		for (int i = 0; i < modes_len; i++) {
+			free(modes[i]);
+		}
+		free(modes);
+		sd_bus_message_unref(reply);
+		return 0;
+	}
+
+	bool enable = false;
+	if (strcmp(action, "on") == 0) {
+		enable = true;
+	} else if (strcmp(action, "off") == 0) {
+		enable = false;
+	} else {
+		enable = present < 0;
+	}
+
+	if (enable != (present >= 0)) {
+		int i = find_mode(modes, modes_len, mode);
+		if (i >= 0) {
+			remove_mode(modes, &modes_len, i);
+		}
+		if (enable) {
+			modes = add_mode(modes, &modes_len, mode);
+		}
+
+		sd_bus_message *m = NULL;
+		ret = new_method_call(bus, &m, "SetModes");
+		if (ret < 0) {
+			for (int i = 0; i < modes_len; i++) {
+				free(modes[i]);
+			}
+			free(modes);
+			sd_bus_message_unref(reply);
+			return ret;
+		}
+
+		ret = sd_bus_message_append_strv(m, modes);
+		if (ret < 0) {
+			log_neg_errno(ret, "sd_bus_message_append_strv() failed");
+			sd_bus_message_unref(m);
+			for (int i = 0; i < modes_len; i++) {
+				free(modes[i]);
+			}
+			free(modes);
+			sd_bus_message_unref(reply);
+			return ret;
+		}
+
+		ret = call(bus, m, NULL);
+		sd_bus_message_unref(m);
+		if (ret < 0) {
+			for (int i = 0; i < modes_len; i++) {
+				free(modes[i]);
+			}
+			free(modes);
+			sd_bus_message_unref(reply);
+			return ret;
+		}
+	}
+
+	printf("%s\n", enable ? "on" : "off");
+
+	for (int i = 0; i < modes_len; i++) {
+		free(modes[i]);
+	}
+	free(modes);
+	sd_bus_message_unref(reply);
+	return 0;
+}
+
 static int run_center(sd_bus *bus, int argc, char *argv[]) {
 	int visible = -1;
 
@@ -966,6 +1080,7 @@ static const char usage[] =
 	"  list [-j]                      List notifications\n"
 	"  history [-j]                   List history\n"
 	"  center [show|hide|toggle]      Show, hide or toggle the notification center\n"
+	"  dnd [on|off|toggle|status]     Toggle or query Do Not Disturb mode\n"
 	"  reload                         Reload the configuration file\n"
 	"  mode                           List modes\n"
 	"  mode [-a mode]... [-r mode]... Add/remove modes\n"
@@ -1005,6 +1120,8 @@ int main(int argc, char *argv[]) {
 		ret = run_list(bus, cmd_argc, cmd_argv);
 	} else if (strcmp(cmd, "center") == 0) {
 		ret = run_center(bus, cmd_argc, cmd_argv);
+	} else if (strcmp(cmd, "dnd") == 0) {
+		ret = run_dnd(bus, cmd_argc, cmd_argv);
 	} else if (strcmp(cmd, "menu") == 0) {
 		ret = run_menu(bus, cmd_argc, cmd_argv);
 	} else if (strcmp(cmd, "mode") == 0) {
