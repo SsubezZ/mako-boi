@@ -375,7 +375,9 @@ Default when grouped: (%g) <b>%s</b>\\n%b
 
 *default-timeout*=_timeout_
 	Set the default timeout to _timeout_ in milliseconds. To disable the
-	timeout, set it to zero.
+	timeout, set it to zero. A notification's timeout is paused while the
+	pointer is over it, regardless of whether it has action buttons; the
+	remaining time resumes when the pointer leaves.
 
 	Default: 0
 

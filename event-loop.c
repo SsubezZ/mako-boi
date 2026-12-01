@@ -102,24 +102,22 @@ static void update_event_loop_timer(struct mako_event_loop *loop) {
 		return;
 	}
 
-	bool updated = false;
-	struct mako_timer *timer;
+	struct mako_timer *timer, *next = NULL;
 	wl_list_for_each(timer, &loop->timers, link) {
-		if (loop->next_timer == NULL ||
-				timespec_less(&timer->at, &loop->next_timer->at)) {
-			loop->next_timer = timer;
-			updated = true;
+		if (next == NULL || timespec_less(&timer->at, &next->at)) {
+			next = timer;
 		}
 	}
+	loop->next_timer = next;
 
-	if (updated) {
-		struct itimerspec delay = { .it_value = loop->next_timer->at };
-		errno = 0;
-		int ret = timerfd_settime(timer_fd, TFD_TIMER_ABSTIME, &delay, NULL);
-		if (ret < 0) {
-			fprintf(stderr, "failed to timerfd_settime(): %s\n",
-				strerror(errno));
-		}
+	struct itimerspec delay = {0};
+	if (next != NULL) {
+		delay.it_value = next->at;
+	}
+	errno = 0;
+	if (timerfd_settime(timer_fd, TFD_TIMER_ABSTIME, &delay, NULL) < 0) {
+		fprintf(stderr, "failed to timerfd_settime(): %s\n",
+			strerror(errno));
 	}
 }
 
@@ -140,6 +138,30 @@ struct mako_timer *add_event_loop_timer(struct mako_event_loop *loop,
 
 	update_event_loop_timer(loop);
 	return timer;
+}
+
+int64_t timer_remaining_ms(struct mako_timer *timer) {
+	if (timer == NULL) {
+		return 0;
+	}
+
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+
+	int64_t remaining =
+		(int64_t)(timer->at.tv_sec - now.tv_sec) * 1000 +
+		(timer->at.tv_nsec - now.tv_nsec) / 1000000;
+	return remaining > 0 ? remaining : 0;
+}
+
+void reschedule_timer(struct mako_timer *timer, int delay_ms) {
+	if (timer == NULL) {
+		return;
+	}
+
+	clock_gettime(CLOCK_MONOTONIC, &timer->at);
+	timespec_add(&timer->at, delay_ms);
+	update_event_loop_timer(timer->event_loop);
 }
 
 void destroy_timer(struct mako_timer *timer) {

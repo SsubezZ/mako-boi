@@ -85,6 +85,7 @@ static void handle_notification_timer(void *data) {
 	struct mako_notification *notif = data;
 	struct mako_surface *surface = notif->surface;
 	notif->timer = NULL;
+	notif->remaining_timeout = 0;
 
 	close_notification(notif, MAKO_NOTIFICATION_CLOSE_EXPIRED, true);
 	set_dirty(surface);

@@ -29,6 +29,8 @@ struct mako_seat {
 		struct wl_pointer *wl_pointer;
 		int32_t x, y;
 		struct mako_surface *surface;
+		struct mako_notification *hovered_notification;
+		struct mako_action *hovered_action;
 	} pointer;
 
 	struct {

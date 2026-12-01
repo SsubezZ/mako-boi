@@ -3,6 +3,7 @@
 
 #include <poll.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <time.h>
 #include <wayland-client.h>
 #if defined(HAVE_LIBSYSTEMD)
@@ -49,6 +50,8 @@ int run_event_loop(struct mako_event_loop *loop);
 struct mako_timer *add_event_loop_timer(struct mako_event_loop *loop,
 	int delay_ms, mako_event_loop_timer_func_t func, void *data);
 
+int64_t timer_remaining_ms(struct mako_timer *timer);
+void reschedule_timer(struct mako_timer *timer, int delay_ms);
 void destroy_timer(struct mako_timer *timer);
 
 #endif

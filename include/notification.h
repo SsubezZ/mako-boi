@@ -48,6 +48,7 @@ struct mako_notification {
 
 	struct mako_hotspot hotspot;
 	struct mako_timer *timer;
+	int32_t remaining_timeout; // Preserved while the timer is paused
 };
 
 struct mako_action {
@@ -85,6 +86,9 @@ bool hotspot_at(struct mako_hotspot *hotspot, int32_t x, int32_t y);
 void reset_notification(struct mako_notification *notif);
 struct mako_notification *create_notification(struct mako_state *state);
 void destroy_notification(struct mako_notification *notif);
+
+void pause_notification_timer(struct mako_notification *notif);
+void resume_notification_timer(struct mako_notification *notif);
 
 void close_notification(struct mako_notification *notif,
 	enum mako_notification_close_reason reason,

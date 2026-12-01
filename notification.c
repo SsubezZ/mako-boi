@@ -27,6 +27,43 @@ bool hotspot_at(struct mako_hotspot *hotspot, int32_t x, int32_t y) {
 		y < hotspot->y + hotspot->height;
 }
 
+static void clear_notification_hover(struct mako_notification *notif) {
+	struct mako_seat *seat;
+	wl_list_for_each(seat, &notif->state->seats, link) {
+		if (seat->pointer.hovered_notification == notif) {
+			seat->pointer.hovered_notification = NULL;
+		}
+		if (seat->pointer.hovered_action != NULL &&
+				seat->pointer.hovered_action->notification == notif) {
+			seat->pointer.hovered_action->hover = false;
+			seat->pointer.hovered_action = NULL;
+		}
+	}
+}
+
+void pause_notification_timer(struct mako_notification *notif) {
+	if (notif->timer == NULL) {
+		return;
+	}
+
+	int64_t remaining = timer_remaining_ms(notif->timer);
+	if (remaining > INT32_MAX) {
+		remaining = INT32_MAX;
+	}
+	notif->remaining_timeout = (int32_t)remaining;
+	// Keep the timer alive but push it far into the future while hovered.
+	reschedule_timer(notif->timer, INT32_MAX);
+}
+
+void resume_notification_timer(struct mako_notification *notif) {
+	if (notif->timer == NULL || notif->remaining_timeout <= 0) {
+		return;
+	}
+
+	reschedule_timer(notif->timer, notif->remaining_timeout);
+	notif->remaining_timeout = 0;
+}
+
 void reset_notification(struct mako_notification *notif) {
 	struct mako_action *action, *tmp;
 	wl_list_for_each_safe(action, tmp, &notif->actions, link) {
@@ -41,6 +78,7 @@ void reset_notification(struct mako_notification *notif) {
 
 	destroy_timer(notif->timer);
 	notif->timer = NULL;
+	notif->remaining_timeout = 0;
 
 	free(notif->app_name);
 	free(notif->app_icon);
