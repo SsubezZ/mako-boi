@@ -64,6 +64,7 @@ struct mako_state {
 	struct {
 		uint32_t size;
 		uint32_t scale;
+		const char *name;
 		struct wl_cursor_theme *theme;
 		const struct wl_cursor_image *image;
 		struct wl_surface *surface;

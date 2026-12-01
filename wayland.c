@@ -154,16 +154,19 @@ static void touch_handle_up(void *data, struct wl_touch *wl_touch,
 	seat->touch.pts[id].surface = NULL;
 }
 
-static void load_default_cursor(struct mako_state *state, uint32_t scale) {
-	const char *cursor_name = "left_ptr";
-
-	//don't reload the cursor if what we have already can be used
-	if (state->cursor.theme != NULL && state->cursor.scale == scale) {
+static void load_cursor(struct mako_state *state, uint32_t scale,
+		const char *cursor_name) {
+	// Don't reload the cursor if what we have already can be used.
+	if (state->cursor.theme != NULL && state->cursor.scale == scale &&
+			state->cursor.name != NULL &&
+			strcmp(state->cursor.name, cursor_name) == 0) {
 		return;
 	}
 
 	if (state->cursor.theme != NULL) {
 		wl_cursor_theme_destroy(state->cursor.theme);
+		// Set to NULL so it doesn't get free'd again on failure.
+		state->cursor.theme = NULL;
 	}
 
 	if (state->cursor.surface == NULL) {
@@ -180,12 +183,12 @@ static void load_default_cursor(struct mako_state *state, uint32_t scale) {
 	if (cursor == NULL) {
 		fprintf(stderr, "couldn't find cursor icon \"%s\"\n", cursor_name);
 		wl_cursor_theme_destroy(state->cursor.theme);
-		// Set to NULL so it doesn't get free'd again
 		state->cursor.theme = NULL;
 		return;
 	}
 
 	state->cursor.scale = scale;
+	state->cursor.name = cursor_name;
 	state->cursor.image = cursor->images[0];
 	struct wl_buffer *cursor_buffer = wl_cursor_image_get_buffer(cursor->images[0]);
 	wl_surface_attach(state->cursor.surface, cursor_buffer, 0, 0);
@@ -193,16 +196,9 @@ static void load_default_cursor(struct mako_state *state, uint32_t scale) {
 	wl_surface_commit(state->cursor.surface);
 }
 
-static void pointer_handle_enter(void *data, struct wl_pointer *wl_pointer,
-		uint32_t serial, struct wl_surface *wl_surface,
-		wl_fixed_t surface_x, wl_fixed_t surface_y) {
-	struct mako_seat *seat = data;
+static void set_pointer_cursor(struct mako_seat *seat, uint32_t serial,
+		bool pointer) {
 	struct mako_state *state = seat->state;
-
-	seat->pointer.x = wl_fixed_to_int(surface_x);
-	seat->pointer.y = wl_fixed_to_int(surface_y);
-	seat->pointer.surface = get_surface(state, wl_surface);
-
 	int scale = 1;
 
 	struct mako_surface *surface;
@@ -217,25 +213,122 @@ static void pointer_handle_enter(void *data, struct wl_pointer *wl_pointer,
 
 	if (state->cursor_shape_manager != NULL) {
 		struct wp_cursor_shape_device_v1 *device =
-			wp_cursor_shape_manager_v1_get_pointer(state->cursor_shape_manager, wl_pointer);
-		wp_cursor_shape_device_v1_set_shape(device, serial,
-			WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+			wp_cursor_shape_manager_v1_get_pointer(state->cursor_shape_manager,
+				seat->pointer.wl_pointer);
+		enum wp_cursor_shape_device_v1_shape shape = pointer ?
+			WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER :
+			WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
+		wp_cursor_shape_device_v1_set_shape(device, serial, shape);
 		wp_cursor_shape_device_v1_destroy(device);
 	} else {
-		load_default_cursor(state, scale);
+		load_cursor(state, scale, pointer ? "pointer" : "left_ptr");
 
 		if (state->cursor.theme != NULL) {
-			wl_pointer_set_cursor(wl_pointer, serial, state->cursor.surface,
+			wl_pointer_set_cursor(seat->pointer.wl_pointer, serial,
+				state->cursor.surface,
 				state->cursor.image->hotspot_x / state->cursor.scale,
 				state->cursor.image->hotspot_y / state->cursor.scale);
 		}
 	}
 }
 
+static void clear_action_hover(struct mako_seat *seat) {
+	struct mako_action *action = seat->pointer.hovered_action;
+	if (action == NULL) {
+		return;
+	}
+	action->hover = false;
+	seat->pointer.hovered_action = NULL;
+	// A notification that expired may have been moved to history, which has
+	// no surface to redraw.
+	if (action->notification->surface != NULL) {
+		set_dirty(action->notification->surface);
+	}
+}
+
+static void update_pointer_hover(struct mako_seat *seat, uint32_t serial) {
+	struct mako_state *state = seat->state;
+	struct mako_notification *hovered_notif = NULL;
+	struct mako_action *hovered_action = NULL;
+
+	if (seat->pointer.surface != NULL) {
+		struct mako_notification *notif;
+		wl_list_for_each(notif, &state->notifications, link) {
+			if (notif->surface != seat->pointer.surface ||
+					notif->hotspot.width <= 0 ||
+					notif->hotspot.height <= 0 ||
+					!hotspot_at(&notif->hotspot, seat->pointer.x,
+						seat->pointer.y)) {
+				continue;
+			}
+
+			hovered_notif = notif;
+			struct mako_action *action;
+			wl_list_for_each(action, &notif->actions, link) {
+				if (action->hotspot.width <= 0 ||
+						action->hotspot.height <= 0) {
+					continue;
+				}
+				if (hotspot_at(&action->hotspot, seat->pointer.x,
+						seat->pointer.y)) {
+					hovered_action = action;
+					break;
+				}
+			}
+			break;
+		}
+	}
+
+	if (hovered_notif != seat->pointer.hovered_notification) {
+		if (seat->pointer.hovered_notification != NULL) {
+			resume_notification_timer(seat->pointer.hovered_notification);
+		}
+		seat->pointer.hovered_notification = hovered_notif;
+		if (hovered_notif != NULL) {
+			pause_notification_timer(hovered_notif);
+		}
+	}
+
+	if (hovered_action == seat->pointer.hovered_action) {
+		return;
+	}
+
+	clear_action_hover(seat);
+	seat->pointer.hovered_action = hovered_action;
+
+	if (hovered_action != NULL) {
+		hovered_action->hover = true;
+		if (hovered_action->notification->surface != NULL) {
+			set_dirty(hovered_action->notification->surface);
+		}
+	}
+
+	bool pointer = hovered_action != NULL &&
+		hovered_action->notification->style.action_button_hover_pointer;
+	set_pointer_cursor(seat, serial, pointer);
+}
+
+static void pointer_handle_enter(void *data, struct wl_pointer *wl_pointer,
+		uint32_t serial, struct wl_surface *wl_surface,
+		wl_fixed_t surface_x, wl_fixed_t surface_y) {
+	struct mako_seat *seat = data;
+	struct mako_state *state = seat->state;
+
+	seat->pointer.x = wl_fixed_to_int(surface_x);
+	seat->pointer.y = wl_fixed_to_int(surface_y);
+	seat->pointer.serial = serial;
+	seat->pointer.surface = get_surface(state, wl_surface);
+
+	set_pointer_cursor(seat, serial, false);
+	update_pointer_hover(seat,serial);
+}
+
 static void pointer_handle_leave(void *data, struct wl_pointer *wl_pointer,
 		uint32_t serial, struct wl_surface *wl_surface) {
 	struct mako_seat *seat = data;
+	seat->pointer.serial = serial;
 	seat->pointer.surface = NULL;
+	update_pointer_hover(seat,serial);
 }
 
 static void pointer_handle_motion(void *data, struct wl_pointer *wl_pointer,
@@ -243,6 +336,7 @@ static void pointer_handle_motion(void *data, struct wl_pointer *wl_pointer,
 	struct mako_seat *seat = data;
 	seat->pointer.x = wl_fixed_to_int(surface_x);
 	seat->pointer.y = wl_fixed_to_int(surface_y);
+	update_pointer_hover(seat,seat->pointer.serial);
 }
 
 static void pointer_handle_button(void *data, struct wl_pointer *wl_pointer,
@@ -267,6 +361,8 @@ static void pointer_handle_button(void *data, struct wl_pointer *wl_pointer,
 			break;
 		}
 	}
+
+	update_pointer_hover(seat,serial);
 }
 
 static const struct wl_pointer_listener pointer_listener = {

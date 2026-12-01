@@ -8,6 +8,8 @@
 
 struct mako_state;
 struct mako_surface;
+struct mako_action;
+struct mako_notification;
 
 struct mako_output {
 	struct mako_state *state;
@@ -28,6 +30,7 @@ struct mako_seat {
 	struct {
 		struct wl_pointer *wl_pointer;
 		int32_t x, y;
+		uint32_t serial;
 		struct mako_surface *surface;
 		struct mako_notification *hovered_notification;
 		struct mako_action *hovered_action;
