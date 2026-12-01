@@ -224,7 +224,7 @@ Supported actions:
 
 	Default: left
 
-*icon-border-radius*=_px_
+*icon-radius*=_px_
 	Sets icon corner radius to _px_ pixels.
 
 	Default: 0

@@ -614,7 +614,7 @@ static bool apply_style_option(struct mako_style *style, const char *name,
 	} else if (strcmp(name, "icon-path") == 0) {
 		free(style->icon_path);
 		return spec->icon_path = !!(style->icon_path = strdup(value));
-	} else if (strcmp(name, "icon-border-radius") == 0) {
+	} else if (strcmp(name, "icon-radius") == 0) {
 		spec->icon_border_radius = parse_int_ge(value, &style->icon_border_radius, 0);
 		return spec->icon_border_radius;
 	} else if (strcmp(name, "markup") == 0) {
@@ -912,7 +912,7 @@ int parse_config_arguments(struct mako_config *config, int argc, char **argv) {
 		{"icon-location", required_argument, 0, 0},
 		{"icon-path", required_argument, 0, 0},
 		{"max-icon-size", required_argument, 0, 0},
-		{"icon-border-radius", required_argument, 0, 0},
+		{"icon-radius", required_argument, 0, 0},
 		{"markup", required_argument, 0, 0},
 		{"actions", required_argument, 0, 0},
 		{"format", required_argument, 0, 0},
