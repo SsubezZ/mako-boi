@@ -38,6 +38,7 @@ static const char usage[] =
 	"                                      Up to four values, with the same\n"
 	"                                      meaning as in CSS.\n"
 	"      --progress-color <color>        Progress indicator color.\n"
+	"      --progress-full-color <color>   Full progress track color.\n"
 	"      --icons <0|1>                   Show icons in notifications.\n"
 	"      --icon-path <path>[:<path>...]  Icon search path, colon delimited.\n"
 	"      --max-icon-size <px>            Set max size of icons.\n"

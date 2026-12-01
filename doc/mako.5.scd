@@ -209,6 +209,30 @@ Supported actions:
 
 	Default: over #5588AAFF
 
+*progress-full-color*=*_color_*
+	Color of the full-width track drawn behind *progress-color*, so the
+	unfilled portion of the bar is visible. See *COLORS* for more
+	information.
+
+	Default: #00000080
+
+*progress-height*=*_px_*
+	Height of the progress bar, drawn between the notification text and the
+	action buttons.
+
+	Default: 4
+
+*progress-radius*=*_px_*
+	Corner radius of the progress bar.
+
+	Default: 0
+
+*progress-spacing*=*_px_*
+	Space between the text and the progress bar, and between the progress
+	bar and the action buttons.
+
+	Default: 5
+
 *icons*=0|1
 	Show icons in notifications.
 

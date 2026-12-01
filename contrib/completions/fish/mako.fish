@@ -21,6 +21,14 @@ complete -c mako -l border-size -d 'Border size in px' -x
 complete -c mako -l border-color -d 'Border color in #RRGGBB[AA]' -x
 complete -c mako -l border-radius -d 'Border radius values in px,comma separated' -x
 complete -c mako -l progress-color -d 'Progress color indicator' -x
+complete -c mako -l progress-full-color -d 'Full progress track color' -x
+complete -c mako -l progress-height -d 'Progress bar height in px' -x
+complete -c mako -l progress-radius -d 'Progress bar corner radius in px' -x
+complete -c mako -l progress-spacing -d 'Space around the progress bar in px' -x
+complete -c mako -l action-button-hover-background-color -d 'Action button hover background color' -x
+complete -c mako -l action-button-hover-text-color -d 'Action button hover text color' -x
+complete -c mako -l action-button-hover-border-color -d 'Action button hover border color' -x
+complete -c mako -l action-button-hover-pointer -d 'Show pointer on hovered action buttons' -xa "1 0"
 complete -c mako -l icons -d 'Show icons or not' -xa "1 0"
 complete -c mako -l icon-path -d 'Icon search path, colon delimited' -r
 complete -c mako -l max-icon-size -d 'Max icon size in px' -x

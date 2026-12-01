@@ -445,6 +445,11 @@ bool apply_style(struct mako_style *target, const struct mako_style *style) {
 		target->spec.colors.progress = true;
 	}
 
+	if (style->spec.colors.progress_full) {
+		target->colors.progress_full = style->colors.progress_full;
+		target->spec.colors.progress_full = true;
+	}
+
 	if (style->spec.group_criteria_spec) {
 		target->group_criteria_spec = style->group_criteria_spec;
 		target->spec.group_criteria_spec = true;
@@ -743,6 +748,9 @@ static bool apply_style_option(struct mako_style *style, const char *name,
 		return spec->colors.border = parse_color(value, &style->colors.border);
 	} else if (strcmp(name, "progress-color") == 0) {
 		return spec->colors.progress = parse_mako_color(value, &style->colors.progress);
+	} else if (strcmp(name, "progress-full-color") == 0) {
+		return spec->colors.progress_full =
+			parse_color(value, &style->colors.progress_full);
 	} else if (strcmp(name, "icons") == 0) {
 #ifdef HAVE_ICONS
 		return spec->icons =
@@ -1121,6 +1129,7 @@ int parse_config_arguments(struct mako_config *config, int argc, char **argv) {
 		{"border-color", required_argument, 0, 0},
 		{"border-radius", required_argument, 0, 0},
 		{"progress-color", required_argument, 0, 0},
+		{"progress-full-color", required_argument, 0, 0},
 		{"icons", required_argument, 0, 0},
 		{"icon-location", required_argument, 0, 0},
 		{"icon-path", required_argument, 0, 0},
