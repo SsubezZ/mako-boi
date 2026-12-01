@@ -1,0 +1,83 @@
+# Example mako configuration
+# Copy to ~/.config/mako/config (or $XDG_CONFIG_HOME/mako/config).
+
+# General
+max-history=10
+sort=-time
+# include=~/configs/mako-common.conf
+
+# Text and notifications
+markup=1
+format=<b>%s</b>\n%b
+font=sans 11
+width=360
+height=140
+max-visible=5
+layer=top
+anchor=bottom-right
+
+# Spacing and borders
+margin=10
+outer-margin=10
+padding=10
+border-size=2
+border-color=#89B4FAFF
+border-radius=8
+background-color=#1E1E2EFF
+text-color=#CDD6F4FF
+text-alignment=left
+
+# Icons
+icons=1
+max-icon-size=48
+icon-location=left
+icon-radius=4
+
+# Progress bar (requires the client to send a "value" hint)
+progress-color=over #89B4FAFF
+progress-full-color=#313244FF
+progress-height=6
+progress-radius=3
+progress-spacing=8
+
+# Action buttons
+actions=1
+action-buttons=1
+action-button-background-color=#89B4FAFF
+action-button-text-color=#11111BFF
+action-button-padding=4,10
+action-button-spacing=6
+action-button-radius=4
+action-button-border-size=1
+action-button-border-color=#89B4FAFF
+action-button-text-alignment=center
+action-button-hover-background-color=#BAC2DEFF
+action-button-hover-text-color=#11111BFF
+action-button-hover-border-color=#BAC2DEFF
+action-button-hover-pointer=1
+
+# Timeouts are paused while the pointer is over a notification.
+default-timeout=5000
+ignore-timeout=0
+history=1
+
+# Layer surface. Keep the default 0 unless you know your compositor needs
+# something else. Check border-color alpha first if you see a thin gap.
+exclusive-zone=0
+
+# Pointer bindings run on button release. Clicking an action button invokes
+# that action directly instead of the binding below.
+on-button-left=invoke-default-action
+on-button-middle=dismiss
+on-button-right=dismiss
+on-touch=dismiss
+
+# App-specific overrides
+[app-name="Notification test"]
+background-color=#2A2A3EFF
+
+[urgency=critical]
+background-color=#F38BA8FF
+text-color=#11111BFF
+border-color=#F38BA8FF
+default-timeout=0

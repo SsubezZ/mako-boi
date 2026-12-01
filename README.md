@@ -1,9 +1,9 @@
-# mako
+# mako-boi
 
-A lightweight notification daemon for Wayland. Works on Sway.
+A lightweight notification daemon for Wayland. This fork has support for action-buttons, progress-bar with customizations and some fixes and behaviours I prefer.
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/25582bd6-bd3b-4bb3-b248-87fa7f88e967" alt="mako screenshot">
+<img width="519" height="340" alt="mako-showcase" src="https://github.com/user-attachments/assets/a57b4271-b0b6-4986-bc9f-b732b3761529" />
 </p>
 
 mako implements the [FreeDesktop Notifications Specification][spec].
@@ -29,7 +29,11 @@ explicitly start this one. Some ways of achieving this is:
 ## Configuration
 
 `mako` can be extensively configured and customized - feel free to read more
-using the command `man 5 mako`
+using the command `man 5 mako`.
+
+This fork specific configs are available in
+[`examples/config`](examples/config). Copy it to `~/.config/mako/config` (or
+`$XDG_CONFIG_HOME/mako/config`) and edit it to taste.
 
 For control of mako during runtime, `makoctl` can be used; see `man makoctl`
 
