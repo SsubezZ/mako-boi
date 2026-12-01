@@ -152,7 +152,8 @@ static int handle_notify(sd_bus_message *msg, void *data,
 		action->notification = notif;
 		action->key = strdup(action_key);
 		action->title = strdup(action_title);
-		wl_list_insert(&notif->actions, &action->link);
+		// Preserve the order in which the client supplied the actions.
+		wl_list_insert(notif->actions.prev, &action->link);
 	}
 
 	ret = sd_bus_message_exit_container(msg);
