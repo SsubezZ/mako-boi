@@ -10,6 +10,7 @@
 #include <wayland-client.h>
 #include <linux/input-event-codes.h>
 
+#include "center.h"
 #include "config.h"
 #include "criteria.h"
 #include "dbus.h"
@@ -27,11 +28,12 @@ bool hotspot_at(struct mako_hotspot *hotspot, int32_t x, int32_t y) {
 		y < hotspot->y + hotspot->height;
 }
 
-static void clear_notification_hover(struct mako_notification *notif) {
+void clear_notification_hover(struct mako_notification *notif) {
 	struct mako_seat *seat;
 	wl_list_for_each(seat, &notif->state->seats, link) {
 		if (seat->pointer.hovered_notification == notif) {
 			seat->pointer.hovered_notification = NULL;
+			resume_notification_timer(notif);
 		}
 		if (seat->pointer.hovered_action != NULL &&
 				seat->pointer.hovered_action->notification == notif) {
@@ -42,7 +44,7 @@ static void clear_notification_hover(struct mako_notification *notif) {
 }
 
 void pause_notification_timer(struct mako_notification *notif) {
-	if (notif->timer == NULL) {
+	if (notif->timer == NULL || notif->timer_paused) {
 		return;
 	}
 
@@ -51,16 +53,21 @@ void pause_notification_timer(struct mako_notification *notif) {
 		remaining = INT32_MAX;
 	}
 	notif->remaining_timeout = (int32_t)remaining;
+	notif->timer_paused = true;
 	// Keep the timer alive but push it far into the future while hovered.
 	reschedule_timer(notif->timer, INT32_MAX);
 }
 
 void resume_notification_timer(struct mako_notification *notif) {
-	if (notif->timer == NULL || notif->remaining_timeout <= 0) {
+	if (notif->timer == NULL || !notif->timer_paused) {
 		return;
 	}
 
-	reschedule_timer(notif->timer, notif->remaining_timeout);
+	// A notification hovered after its timeout elapsed still has to expire,
+	// so use the smallest possible delay instead of leaving it parked.
+	int delay = notif->remaining_timeout > 0 ? notif->remaining_timeout : 1;
+	reschedule_timer(notif->timer, delay);
+	notif->timer_paused = false;
 	notif->remaining_timeout = 0;
 }
 
@@ -75,9 +82,12 @@ void reset_notification(struct mako_notification *notif) {
 
 	notif->urgency = MAKO_NOTIFICATION_URGENCY_UNKNOWN;
 	notif->progress = -1;
+	notif->close_reason = MAKO_NOTIFICATION_CLOSE_UNKNOWN;
+	notif->in_history = false;
 
 	destroy_timer(notif->timer);
 	notif->timer = NULL;
+	notif->timer_paused = false;
 	notif->remaining_timeout = 0;
 
 	free(notif->app_name);
@@ -151,8 +161,16 @@ void close_notification(struct mako_notification *notif,
 		bool add_to_history) {
 	struct mako_state *state = notif->state;
 
+	if (notif->in_history) {
+		// Archived notifications have already been reported as closed. Remove
+		// them from history without re-archiving or re-notifying.
+		remove_history_notification(state, notif);
+		return;
+	}
+
 	clear_notification_hover(notif);
 	notify_notification_closed(notif, reason);
+	notif->close_reason = reason;
 	wl_list_remove(&notif->link);  // Remove so regrouping works...
 	wl_list_init(&notif->link);  // ...but destroy will remove again.
 
@@ -165,6 +183,7 @@ void close_notification(struct mako_notification *notif,
 
 	if (!notif->style.history ||
 		state->config.max_history <= 0) {
+		center_invalidate_notification(notif);
 		destroy_notification(notif);
 		return;
 	}
@@ -173,18 +192,46 @@ void close_notification(struct mako_notification *notif,
 	notif->timer = NULL;
 
 	if (add_to_history) {
+		// Invalidate while the toast/center surface is still referenced.
+		center_invalidate_notification(notif);
 		notif->surface = NULL;
+		notif->in_history = true;
 		wl_list_insert(&state->history, &notif->link);
 		while (wl_list_length(&state->history) > state->config.max_history) {
 			struct mako_notification *n =
 				wl_container_of(state->history.prev, n, link);
+			center_set_dirty(state);
 			destroy_notification(n);
 		}
 	} else {
+		center_invalidate_notification(notif);
 		destroy_notification(notif);
 	}
 
 	emit_notifications_changed(state);
+}
+
+void remove_history_notification(struct mako_state *state,
+		struct mako_notification *notif) {
+	if (!notif->in_history) {
+		return;
+	}
+
+	clear_notification_hover(notif);
+	wl_list_remove(&notif->link);
+	wl_list_init(&notif->link);
+	notif->in_history = false;
+	destroy_notification(notif);
+
+	center_set_dirty(state);
+	emit_notifications_changed(state);
+}
+
+void clear_history(struct mako_state *state) {
+	struct mako_notification *notif, *tmp;
+	wl_list_for_each_safe(notif, tmp, &state->history, link) {
+		remove_history_notification(state, notif);
+	}
 }
 
 struct mako_notification *get_notification(struct mako_state *state,

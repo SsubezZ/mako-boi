@@ -2,9 +2,54 @@
 #include <stdlib.h>
 
 #include "mako.h"
+#include "notification.h"
 #include "surface.h"
+#include "wayland.h"
 
 void destroy_surface(struct mako_surface *surface) {
+	struct mako_state *state = surface->state;
+
+	struct mako_seat *seat;
+	wl_list_for_each(seat, &state->seats, link) {
+		if (seat->pointer.paused_surface == surface) {
+			resume_surface_notifications(seat, surface);
+			seat->pointer.paused_surface = NULL;
+		}
+	}
+
+	if (state->center_surface == surface) {
+		state->center_surface = NULL;
+	}
+	if (state->center_backdrop == surface) {
+		state->center_backdrop = NULL;
+	}
+
+	struct mako_notification *notif, *tmp;
+	wl_list_for_each_safe(notif, tmp, &state->notifications, link) {
+		if (notif->surface == surface) {
+			clear_notification_hover(notif);
+			notif->surface = NULL;
+		}
+	}
+	wl_list_for_each_safe(notif, tmp, &state->history, link) {
+		if (notif->surface == surface) {
+			clear_notification_hover(notif);
+			notif->surface = NULL;
+		}
+	}
+
+	wl_list_for_each(seat, &state->seats, link) {
+		if (seat->pointer.surface == surface) {
+			seat->pointer.surface = NULL;
+			seat->pointer.hovered_center_dismiss = false;
+		}
+		for (size_t i = 0; i < MAX_TOUCHPOINTS; ++i) {
+			if (seat->touch.pts[i].surface == surface) {
+				seat->touch.pts[i].surface = NULL;
+			}
+		}
+	}
+
 	if (surface->layer_surface != NULL) {
 		zwlr_layer_surface_v1_destroy(surface->layer_surface);
 	}

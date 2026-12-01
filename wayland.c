@@ -1,9 +1,11 @@
 #include <assert.h>
 #include <errno.h>
+#include <linux/input-event-codes.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "center.h"
 #include "criteria.h"
 #include "mako.h"
 #include "notification.h"
@@ -22,6 +24,17 @@ static void output_handle_geometry(void *data, struct wl_output *wl_output,
 		int32_t transform) {
 	struct mako_output *output = data;
 	output->subpixel = subpixel;
+	output->phy_width = phy_width;
+	output->phy_height = phy_height;
+}
+
+static void output_handle_mode(void *data, struct wl_output *wl_output,
+		uint32_t flags, int32_t width, int32_t height, int32_t refresh) {
+	struct mako_output *output = data;
+	if (flags & WL_OUTPUT_MODE_CURRENT) {
+		output->width = width;
+		output->height = height;
+	}
 }
 
 static void output_handle_scale(void *data, struct wl_output *wl_output,
@@ -38,7 +51,7 @@ static void output_handle_name(void *data, struct wl_output *wl_output,
 
 static const struct wl_output_listener output_listener = {
 	.geometry = output_handle_geometry,
-	.mode = noop,
+	.mode = output_handle_mode,
 	.done = noop,
 	.scale = output_handle_scale,
 	.name = output_handle_name,
@@ -102,6 +115,34 @@ static struct mako_surface *get_surface(struct mako_state *state,
 	return NULL;
 }
 
+static struct mako_notification *get_notification_at(
+		struct mako_surface *surface, int32_t x, int32_t y) {
+	if (surface == NULL) {
+		return NULL;
+	}
+
+	struct mako_state *state = surface->state;
+	struct mako_notification *notif;
+	wl_list_for_each(notif, &state->notifications, link) {
+		if (notif->surface == surface && notif->hotspot.width > 0 &&
+				hotspot_at(&notif->hotspot, x, y)) {
+			return notif;
+		}
+	}
+
+	if (surface->center && state->config.center_show_history) {
+		wl_list_for_each(notif, &state->history, link) {
+			if (center_shows_notification(state, notif) &&
+					notif->hotspot.width > 0 &&
+					hotspot_at(&notif->hotspot, x, y)) {
+				return notif;
+			}
+		}
+	}
+
+	return NULL;
+}
+
 static void touch_handle_motion(void *data, struct wl_touch *wl_touch,
 		uint32_t time, int32_t id,
 		wl_fixed_t surface_x, wl_fixed_t surface_y) {
@@ -128,7 +169,6 @@ static void touch_handle_down(void *data, struct wl_touch *wl_touch,
 static void touch_handle_up(void *data, struct wl_touch *wl_touch,
 		uint32_t serial, uint32_t time, int32_t id) {
 	struct mako_seat *seat = data;
-	struct mako_state *state = seat->state;
 
 	if (id >= MAX_TOUCHPOINTS) {
 		return;
@@ -140,15 +180,27 @@ static void touch_handle_up(void *data, struct wl_touch *wl_touch,
 		.serial = serial,
 	};
 
-	struct mako_notification *notif;
-	wl_list_for_each(notif, &state->notifications, link) {
-		if (hotspot_at(&notif->hotspot, seat->touch.pts[id].x, seat->touch.pts[id].y)) {
-			struct mako_surface *surface = notif->surface;
-			notification_handle_touch(notif, seat->touch.pts[id].x,
-				seat->touch.pts[id].y, &ctx);
-			set_dirty(surface);
-			break;
-		}
+	struct mako_surface *surface = seat->touch.pts[id].surface;
+	if (seat->state->center_visible && surface != NULL && surface->backdrop) {
+		center_set_visible(seat->state, false);
+		seat->touch.pts[id].surface = NULL;
+		return;
+	}
+	if (surface != NULL && surface->center &&
+			hotspot_at(&surface->dismiss_hotspot,
+				seat->touch.pts[id].x, seat->touch.pts[id].y)) {
+		center_dismiss(seat->state);
+		center_set_visible(seat->state, false);
+		seat->touch.pts[id].surface = NULL;
+		return;
+	}
+
+	struct mako_notification *notif = get_notification_at(
+		surface, seat->touch.pts[id].x, seat->touch.pts[id].y);
+	if (notif != NULL) {
+		// The handler may close and destroy the notification.
+		notification_handle_touch(notif, seat->touch.pts[id].x,
+			seat->touch.pts[id].y, &ctx);
 	}
 
 	seat->touch.pts[id].surface = NULL;
@@ -241,55 +293,108 @@ static void clear_action_hover(struct mako_seat *seat) {
 	seat->pointer.hovered_action = NULL;
 	// A notification that expired may have been moved to history, which has
 	// no surface to redraw.
-	if (action->notification->surface != NULL) {
-		set_dirty(action->notification->surface);
+	center_invalidate_notification(action->notification);
+}
+
+static void pause_surface_notifications(struct mako_seat *seat,
+		struct mako_surface *surface) {
+	if (surface == NULL) {
+		return;
+	}
+	struct mako_state *state = seat->state;
+	struct mako_notification *notif;
+	wl_list_for_each(notif, &state->notifications, link) {
+		if (notif->surface == surface) {
+			pause_notification_timer(notif);
+		}
+	}
+	if (surface->center && state->config.center_show_history) {
+		wl_list_for_each(notif, &state->history, link) {
+			if (center_shows_notification(state, notif)) {
+				pause_notification_timer(notif);
+			}
+		}
+	}
+}
+
+void resume_surface_notifications(struct mako_seat *seat,
+		struct mako_surface *surface) {
+	if (surface == NULL) {
+		return;
+	}
+	struct mako_state *state = seat->state;
+	struct mako_notification *notif;
+	wl_list_for_each(notif, &state->notifications, link) {
+		if (notif->surface == surface) {
+			resume_notification_timer(notif);
+		}
+	}
+	if (surface->center && state->config.center_show_history) {
+		wl_list_for_each(notif, &state->history, link) {
+			if (center_shows_notification(state, notif)) {
+				resume_notification_timer(notif);
+			}
+		}
 	}
 }
 
 static void update_pointer_hover(struct mako_seat *seat, uint32_t serial) {
-	struct mako_state *state = seat->state;
+	// Pause every notification on the surface while the pointer is over it,
+	// not just the one directly under the cursor.
+	if (seat->pointer.paused_surface != seat->pointer.surface) {
+		resume_surface_notifications(seat, seat->pointer.paused_surface);
+		pause_surface_notifications(seat, seat->pointer.surface);
+		seat->pointer.paused_surface = seat->pointer.surface;
+	}
 	struct mako_notification *hovered_notif = NULL;
 	struct mako_action *hovered_action = NULL;
+	bool dismiss_hover = false;
 
 	if (seat->pointer.surface != NULL) {
-		struct mako_notification *notif;
-		wl_list_for_each(notif, &state->notifications, link) {
-			if (notif->surface != seat->pointer.surface ||
-					notif->hotspot.width <= 0 ||
-					notif->hotspot.height <= 0 ||
-					!hotspot_at(&notif->hotspot, seat->pointer.x,
-						seat->pointer.y)) {
-				continue;
-			}
+		struct mako_surface *surface = seat->pointer.surface;
+		if (surface->center && surface->dismiss_hotspot.width > 0 &&
+				hotspot_at(&surface->dismiss_hotspot, seat->pointer.x,
+					seat->pointer.y)) {
+			dismiss_hover = true;
+		}
 
-			hovered_notif = notif;
-			struct mako_action *action;
-			wl_list_for_each(action, &notif->actions, link) {
-				if (action->hotspot.width <= 0 ||
-						action->hotspot.height <= 0) {
-					continue;
-				}
-				if (hotspot_at(&action->hotspot, seat->pointer.x,
-						seat->pointer.y)) {
-					hovered_action = action;
-					break;
+		if (!dismiss_hover) {
+			hovered_notif = get_notification_at(surface, seat->pointer.x,
+				seat->pointer.y);
+			if (hovered_notif != NULL) {
+				struct mako_action *action;
+				wl_list_for_each(action, &hovered_notif->actions, link) {
+					if (action->hotspot.width <= 0 ||
+							action->hotspot.height <= 0) {
+						continue;
+					}
+					if (hotspot_at(&action->hotspot, seat->pointer.x,
+							seat->pointer.y)) {
+						hovered_action = action;
+						break;
+					}
 				}
 			}
-			break;
+		}
+	}
+
+	if (dismiss_hover != seat->pointer.hovered_center_dismiss) {
+		seat->pointer.hovered_center_dismiss = dismiss_hover;
+		if (seat->pointer.surface != NULL) {
+			set_dirty(seat->pointer.surface);
 		}
 	}
 
 	if (hovered_notif != seat->pointer.hovered_notification) {
-		if (seat->pointer.hovered_notification != NULL) {
-			resume_notification_timer(seat->pointer.hovered_notification);
-		}
+		// Timer pausing is handled globally for the whole surface, so do
+		// not resume/pause individual notifications here.
 		seat->pointer.hovered_notification = hovered_notif;
-		if (hovered_notif != NULL) {
-			pause_notification_timer(hovered_notif);
-		}
 	}
 
 	if (hovered_action == seat->pointer.hovered_action) {
+		bool pointer = dismiss_hover || (hovered_action != NULL &&
+			hovered_action->notification->style.action_button_hover_pointer);
+		set_pointer_cursor(seat, serial, pointer);
 		return;
 	}
 
@@ -298,13 +403,11 @@ static void update_pointer_hover(struct mako_seat *seat, uint32_t serial) {
 
 	if (hovered_action != NULL) {
 		hovered_action->hover = true;
-		if (hovered_action->notification->surface != NULL) {
-			set_dirty(hovered_action->notification->surface);
-		}
+		center_invalidate_notification(hovered_action->notification);
 	}
 
-	bool pointer = hovered_action != NULL &&
-		hovered_action->notification->style.action_button_hover_pointer;
+	bool pointer = dismiss_hover || (hovered_action != NULL &&
+		hovered_action->notification->style.action_button_hover_pointer);
 	set_pointer_cursor(seat, serial, pointer);
 }
 
@@ -327,6 +430,11 @@ static void pointer_handle_leave(void *data, struct wl_pointer *wl_pointer,
 		uint32_t serial, struct wl_surface *wl_surface) {
 	struct mako_seat *seat = data;
 	seat->pointer.serial = serial;
+	if (seat->pointer.hovered_center_dismiss &&
+			seat->pointer.surface != NULL) {
+		set_dirty(seat->pointer.surface);
+	}
+	seat->pointer.hovered_center_dismiss = false;
 	seat->pointer.surface = NULL;
 	update_pointer_hover(seat,serial);
 }
@@ -347,8 +455,12 @@ static void pointer_handle_button(void *data, struct wl_pointer *wl_pointer,
 
 	seat->pointer.serial = serial;
 	// The action may close the notification, so drop the hover reference
-	// before invoking anything. update_action_hover re-detects it afterwards.
+	// before invoking anything. update_pointer_hover re-detects it afterwards.
 	clear_action_hover(seat);
+	if (button_state != WL_POINTER_BUTTON_STATE_RELEASED) {
+		update_pointer_hover(seat, serial);
+		return;
+	}
 
 	const struct mako_binding_context ctx = {
 		.surface = seat->pointer.surface,
@@ -356,18 +468,55 @@ static void pointer_handle_button(void *data, struct wl_pointer *wl_pointer,
 		.serial = serial,
 	};
 
-	struct mako_notification *notif;
-	wl_list_for_each(notif, &state->notifications, link) {
-		if (hotspot_at(&notif->hotspot, seat->pointer.x, seat->pointer.y)) {
-			struct mako_surface *surface = notif->surface;
-			notification_handle_button(notif, button, button_state,
-				seat->pointer.x, seat->pointer.y, &ctx);
-			set_dirty(surface);
-			break;
-		}
+	struct mako_surface *surface = seat->pointer.surface;
+	if (state->center_visible && surface != NULL && surface->backdrop) {
+		center_set_visible(state, false);
+		update_pointer_hover(seat, serial);
+		return;
+	}
+	if (state->center_visible && (surface == NULL || !surface->center)) {
+		center_set_visible(state, false);
+	}
+	if (surface != NULL && surface->center &&
+			hotspot_at(&surface->dismiss_hotspot, seat->pointer.x,
+				seat->pointer.y)) {
+		center_dismiss(state);
+		center_set_visible(state, false);
+		update_pointer_hover(seat, serial);
+		return;
+	}
+
+	struct mako_notification *notif = get_notification_at(surface,
+		seat->pointer.x, seat->pointer.y);
+	if (notif != NULL) {
+		// The handler may close and destroy the notification. Closing marks
+		// the center dirty, so don't touch notif afterwards.
+		notification_handle_button(notif, button, button_state,
+			seat->pointer.x, seat->pointer.y, &ctx);
 	}
 
 	update_pointer_hover(seat,serial);
+}
+
+static void pointer_handle_axis(void *data, struct wl_pointer *wl_pointer,
+		uint32_t time, uint32_t axis, wl_fixed_t value) {
+	struct mako_seat *seat = data;
+	if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL ||
+			seat->pointer.surface == NULL) {
+		return;
+	}
+
+	double lines = wl_fixed_to_double(value) / 10.0;
+	struct mako_surface *surface = seat->pointer.surface;
+	if (surface->center) {
+		seat->pointer.center_scroll_accum +=
+			lines * seat->state->config.center_scroll_step;
+	} else {
+		seat->pointer.center_scroll_accum += lines * 40;
+	}
+	int amount = (int)seat->pointer.center_scroll_accum;
+	seat->pointer.center_scroll_accum -= amount;
+	center_scroll(surface, amount);
 }
 
 static const struct wl_pointer_listener pointer_listener = {
@@ -375,7 +524,7 @@ static const struct wl_pointer_listener pointer_listener = {
 	.leave = pointer_handle_leave,
 	.motion = pointer_handle_motion,
 	.button = pointer_handle_button,
-	.axis = noop,
+	.axis = pointer_handle_axis,
 };
 
 static const struct wl_touch_listener touch_listener = {
@@ -386,6 +535,27 @@ static const struct wl_touch_listener touch_listener = {
 	.cancel = noop,
 	.shape = noop,
 	.orientation = noop,
+};
+
+static void keyboard_handle_key(void *data, struct wl_keyboard *wl_keyboard,
+		uint32_t serial, uint32_t time, uint32_t key,
+		uint32_t state) {
+	struct mako_seat *seat = data;
+	if (state != WL_KEYBOARD_KEY_STATE_PRESSED) {
+		return;
+	}
+	if (key == KEY_ESC && seat->state->center_visible) {
+		center_set_visible(seat->state, false);
+	}
+}
+
+static const struct wl_keyboard_listener keyboard_listener = {
+	.keymap = noop,
+	.enter = noop,
+	.leave = noop,
+	.key = keyboard_handle_key,
+	.modifiers = noop,
+	.repeat_info = noop,
 };
 
 static void seat_handle_capabilities(void *data, struct wl_seat *wl_seat,
@@ -409,6 +579,15 @@ static void seat_handle_capabilities(void *data, struct wl_seat *wl_seat,
 		seat->touch.wl_touch = wl_seat_get_touch(wl_seat);
 		wl_touch_add_listener(seat->touch.wl_touch,
 			&touch_listener, seat);
+	}
+	if (seat->keyboard.wl_keyboard != NULL) {
+		wl_keyboard_release(seat->keyboard.wl_keyboard);
+		seat->keyboard.wl_keyboard = NULL;
+	}
+	if (capabilities & WL_SEAT_CAPABILITY_KEYBOARD) {
+		seat->keyboard.wl_keyboard = wl_seat_get_keyboard(wl_seat);
+		wl_keyboard_add_listener(seat->keyboard.wl_keyboard,
+			&keyboard_listener, seat);
 	}
 }
 
@@ -434,6 +613,9 @@ static void destroy_seat(struct mako_seat *seat) {
 	wl_seat_release(seat->wl_seat);
 	if (seat->pointer.wl_pointer) {
 		wl_pointer_release(seat->pointer.wl_pointer);
+	}
+	if (seat->keyboard.wl_keyboard) {
+		wl_keyboard_release(seat->keyboard.wl_keyboard);
 	}
 	free(seat);
 }
@@ -659,6 +841,11 @@ static struct wl_region *get_input_region(struct mako_surface *surface) {
 	struct wl_region *region =
 		wl_compositor_create_region(surface->state->compositor);
 
+	if (surface->backdrop || surface->center) {
+		wl_region_add(region, 0, 0, surface->width, surface->height);
+		return region;
+	}
+
 	struct mako_notification *notif;
 	wl_list_for_each(notif, &surface->state->notifications, link) {
 		struct mako_hotspot *hotspot = &notif->hotspot;
@@ -703,6 +890,35 @@ static void send_frame(struct mako_surface *surface) {
 		scale = surface->surface_output->scale;
 	}
 
+	if (surface->backdrop && !surface->configured) {
+		struct mako_output *output = get_configured_output(surface);
+		if (surface->layer_surface == NULL) {
+			struct wl_output *wl_output = NULL;
+			if (output != NULL) {
+				wl_output = output->wl_output;
+			}
+			surface->surface = wl_compositor_create_surface(state->compositor);
+			wl_surface_add_listener(surface->surface, &surface_listener, surface);
+			surface->layer_surface = zwlr_layer_shell_v1_get_layer_surface(
+				state->layer_shell, surface->surface, wl_output,
+				surface->layer, "mako-backdrop");
+			zwlr_layer_surface_v1_add_listener(surface->layer_surface,
+				&layer_surface_listener, surface);
+			surface->layer_surface_output = output;
+		}
+		zwlr_layer_surface_v1_set_size(surface->layer_surface, 0, 0);
+		zwlr_layer_surface_v1_set_anchor(surface->layer_surface,
+			ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
+			ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
+			ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
+			ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
+		zwlr_layer_surface_v1_set_exclusive_zone(surface->layer_surface, 0);
+		zwlr_layer_surface_v1_set_margin(surface->layer_surface, 0, 0, 0, 0);
+		wl_surface_commit(surface->surface);
+		surface->dirty = false;
+		return;
+	}
+
 	surface->current_buffer =
 		get_next_buffer(state->shm, surface->buffers,
 		surface->width * scale, surface->height * scale);
@@ -713,7 +929,20 @@ static void send_frame(struct mako_surface *surface) {
 
 	struct mako_output *output = get_configured_output(surface);
 	int width = 0, height = 0;
-	render(surface, surface->current_buffer, scale, &width, &height);
+	if (surface->backdrop) {
+		cairo_t *cairo = surface->current_buffer->cairo;
+		cairo_save(cairo);
+		cairo_set_source_rgba(cairo, 0, 0, 0, 0);
+		cairo_set_operator(cairo, CAIRO_OPERATOR_SOURCE);
+		cairo_paint(cairo);
+		cairo_restore(cairo);
+		width = surface->width;
+		height = surface->height;
+	} else if (surface->center) {
+		render_center(surface, surface->current_buffer, scale, &width, &height);
+	} else {
+		render(surface, surface->current_buffer, scale, &width, &height);
+	}
 
 	// There are two cases where we want to tear down the surface: zero
 	// notifications (height = 0) or moving between outputs.
@@ -757,7 +986,7 @@ static void send_frame(struct mako_surface *surface) {
 
 		surface->layer_surface = zwlr_layer_shell_v1_get_layer_surface(
 			state->layer_shell, surface->surface, wl_output,
-			surface->layer, "notifications");
+			surface->layer, surface->center ? "mako-center" : "notifications");
 		zwlr_layer_surface_v1_add_listener(surface->layer_surface,
 			&layer_surface_listener, surface);
 
@@ -778,10 +1007,27 @@ static void send_frame(struct mako_surface *surface) {
 	// exists, we might need to resize if the list of notifications has changed
 	// since the last time we drew.
 	if (surface->height != height || surface->width != width) {
-		struct mako_style *style = &state->config.superstyle;
+		struct mako_style *style = surface->center ?
+			&state->config.center_style : &state->config.superstyle;
+		uint32_t anchor = surface->anchor;
+		int requested_height = height;
 
-		zwlr_layer_surface_v1_set_size(surface->layer_surface, width, height);
-		zwlr_layer_surface_v1_set_anchor(surface->layer_surface, surface->anchor);
+		if (surface->center && (state->config.center_fit_height ||
+				state->config.center_full_height)) {
+			// Let the compositor stretch the center to the full output
+			// height, ignoring center-height.
+			anchor |= ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
+				ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
+			requested_height = 0;
+		}
+
+		zwlr_layer_surface_v1_set_size(surface->layer_surface, width,
+			requested_height);
+		zwlr_layer_surface_v1_set_anchor(surface->layer_surface, anchor);
+		if (surface->center) {
+			zwlr_layer_surface_v1_set_keyboard_interactivity(
+				surface->layer_surface, 1);
+		}
 		zwlr_layer_surface_v1_set_exclusive_zone(surface->layer_surface,
 			style->exclusive_zone);
 		zwlr_layer_surface_v1_set_margin(surface->layer_surface,
@@ -856,6 +1102,9 @@ static void schedule_frame_and_commit(struct mako_surface *surface) {
 }
 
 void set_dirty(struct mako_surface *surface) {
+	if (surface == NULL) {
+		return;
+	}
 	if (surface->dirty) {
 		return;
 	}

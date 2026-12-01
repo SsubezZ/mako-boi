@@ -14,6 +14,13 @@ struct mako_timer;
 struct mako_criteria;
 struct mako_icon;
 
+enum mako_notification_close_reason {
+	MAKO_NOTIFICATION_CLOSE_EXPIRED = 1,
+	MAKO_NOTIFICATION_CLOSE_DISMISSED = 2,
+	MAKO_NOTIFICATION_CLOSE_REQUEST = 3,
+	MAKO_NOTIFICATION_CLOSE_UNKNOWN = 4,
+};
+
 struct mako_hotspot {
 	int32_t x, y;
 	int32_t width, height;
@@ -48,7 +55,10 @@ struct mako_notification {
 
 	struct mako_hotspot hotspot;
 	struct mako_timer *timer;
+	bool timer_paused;
 	int32_t remaining_timeout; // Preserved while the timer is paused
+	enum mako_notification_close_reason close_reason;
+	bool in_history;
 };
 
 struct mako_action {
@@ -58,13 +68,6 @@ struct mako_action {
 	char *title;
 	struct mako_hotspot hotspot; // Set when rendered as a button
 	bool hover; // Pointer is currently over this button
-};
-
-enum mako_notification_close_reason {
-	MAKO_NOTIFICATION_CLOSE_EXPIRED = 1,
-	MAKO_NOTIFICATION_CLOSE_DISMISSED = 2,
-	MAKO_NOTIFICATION_CLOSE_REQUEST = 3,
-	MAKO_NOTIFICATION_CLOSE_UNKNOWN = 4,
 };
 
 // Tiny struct to be the data type for format_hidden_text.
@@ -86,6 +89,7 @@ bool hotspot_at(struct mako_hotspot *hotspot, int32_t x, int32_t y);
 void reset_notification(struct mako_notification *notif);
 struct mako_notification *create_notification(struct mako_state *state);
 void destroy_notification(struct mako_notification *notif);
+void clear_notification_hover(struct mako_notification *notif);
 
 void pause_notification_timer(struct mako_notification *notif);
 void resume_notification_timer(struct mako_notification *notif);
@@ -97,6 +101,9 @@ void close_group_notifications(struct mako_notification *notif,
 	enum mako_notification_close_reason reason, bool add_to_history);
 void close_all_notifications(struct mako_state *state,
 	enum mako_notification_close_reason reason, bool add_to_history);
+void remove_history_notification(struct mako_state *state,
+	struct mako_notification *notif);
+void clear_history(struct mako_state *state);
 char *format_hidden_text(char variable, bool *markup, void *data);
 char *format_notif_text(char variable, bool *markup, void *data);
 size_t format_text(const char *format, char *buf, mako_format_func_t func, void *data);

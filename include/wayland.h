@@ -20,6 +20,10 @@ struct mako_output {
 	char *name;
 	enum wl_output_subpixel subpixel;
 	int32_t scale;
+	int32_t width;
+	int32_t height;
+	int32_t phy_width;
+	int32_t phy_height;
 };
 
 struct mako_seat {
@@ -32,8 +36,11 @@ struct mako_seat {
 		int32_t x, y;
 		uint32_t serial;
 		struct mako_surface *surface;
+		struct mako_surface *paused_surface;
 		struct mako_notification *hovered_notification;
 		struct mako_action *hovered_action;
+		bool hovered_center_dismiss;
+		double center_scroll_accum;
 	} pointer;
 
 	struct {
@@ -43,11 +50,17 @@ struct mako_seat {
 			struct mako_surface *surface;
 		} pts[MAX_TOUCHPOINTS];
 	} touch;
+
+	struct {
+		struct wl_keyboard *wl_keyboard;
+	} keyboard;
 };
 
 bool init_wayland(struct mako_state *state);
 void finish_wayland(struct mako_state *state);
 void set_dirty(struct mako_surface *surface);
+void resume_surface_notifications(struct mako_seat *seat,
+	struct mako_surface *surface);
 char *create_xdg_activation_token(struct mako_surface *surface,
 	struct mako_seat *seat, uint32_t serial);
 

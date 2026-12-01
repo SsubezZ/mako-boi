@@ -6,5 +6,7 @@ struct mako_surface;
 
 void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 	int *width, int *height);
+void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
+	int scale, int *width, int *height);
 
 #endif

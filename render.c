@@ -2,6 +2,7 @@
 #include <cairo/cairo.h>
 #include <pango/pangocairo.h>
 
+#include "center.h"
 #include "config.h"
 #include "criteria.h"
 #include "mako.h"
@@ -56,6 +57,33 @@ static PangoLayout *create_action_layout(cairo_t *cairo,
 
 static void move_to(cairo_t *cairo, double x, double y, int scale) {
 	cairo_move_to(cairo, x * scale, y * scale);
+}
+
+static void apply_label_markup(PangoLayout *layout, const char *text,
+		bool markup, int scale) {
+	if (!markup) {
+		return;
+	}
+
+	PangoAttrList *attrs = NULL;
+	char *buf = NULL;
+	GError *error = NULL;
+	if (pango_parse_markup(text, -1, 0, &attrs, &buf, NULL, &error)) {
+		pango_layout_set_text(layout, buf, -1);
+		free(buf);
+	} else {
+		fprintf(stderr, "cannot parse pango markup: %s\n",
+			error->message);
+		g_error_free(error);
+		return;
+	}
+
+	if (attrs == NULL) {
+		attrs = pango_attr_list_new();
+	}
+	pango_attr_list_insert(attrs, pango_attr_scale_new(scale));
+	pango_layout_set_attributes(layout, attrs);
+	pango_attr_list_unref(attrs);
 }
 
 static void set_rounded_rectangle(cairo_t *cairo, double x, double y, double width, double height,
@@ -551,6 +579,9 @@ static int render_notification(cairo_t *cairo, struct mako_state *state, struct 
 	return notif_height;
 }
 
+static void clip_rendered_hotspots(struct mako_notification *notif,
+		int32_t top, int32_t bottom);
+
 void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 		int *rendered_width, int *rendered_height) {
 	struct mako_state *state = surface->state;
@@ -569,13 +600,17 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 	cairo_paint(cairo);
 	cairo_restore(cairo);
 
-	size_t visible_count = 0;
-	size_t hidden_count = 0;
+	if (surface->configured && surface->height > 0) {
+		cairo_save(cairo);
+		cairo_rectangle(cairo, 0, 0, surface->width * scale,
+			surface->height * scale);
+		cairo_clip(cairo);
+	}
+
 	int total_height = 0;
 	int max_width = 0;
 	int pending_bottom_margin = 0;
 	struct mako_notification *notif;
-	size_t total_notifications = 0;
 
 	// Action hotspots from a previous frame are no longer valid: the
 	// notification may have been hidden, resized or restyled since then.
@@ -594,12 +629,12 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 		if (notif->surface != surface) {
 			continue;
 		}
-		++total_notifications;
 
 		// Immediately before rendering we need to re-match all of the criteria
 		// so that matches against the anchor and output work even if the
 		// output was automatically assigned by the compositor.
-		int rematch_count = apply_each_criteria(&state->config.criteria, notif);
+		int rematch_count =
+			apply_each_criteria(&state->config.criteria, notif, true);
 		if (rematch_count == -1) {
 			// We encountered an allocation failure or similar while applying
 			// criteria. The notification may be partially matched, but the
@@ -616,12 +651,6 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 		// Note that by this point, everything in the style is guaranteed to
 		// be specified, so we don't need to check.
 		struct mako_style *style = &notif->style;
-
-		if (style->max_visible >= 0 &&
-				visible_count >= (size_t)style->max_visible) {
-			++hidden_count;
-			continue;
-		}
 
 		if (style->invisible) {
 			continue;
@@ -643,10 +672,13 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 			total_height += pending_bottom_margin;
 		}
 
+		int draw_y = total_height - surface->scroll_offset;
 		struct mako_icon *icon = (style->icons) ? notif->icon : NULL;
 		int notif_height = render_notification(
-			cairo, state, surface, style, text, icon, total_height, scale,
+			cairo, state, surface, style, text, icon, draw_y, scale,
 			&notif->hotspot, notif->progress, &notif->actions);
+		clip_rendered_hotspots(notif, 0,
+			surface->configured ? surface->height : total_height);
 		free(text);
 
 		int notif_width =
@@ -663,51 +695,440 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 			// counts against max_visible. Even if other notifications in the
 			// group are rendered based on criteria, a group is considered a
 			// single entity for this purpose.
-			++visible_count;
 		}
 	}
 
-	if (hidden_count > 0) {
-		struct mako_notification *hidden_notif = create_notification(state);
-		hidden_notif->surface = surface;
-		hidden_notif->hidden = true;
-		apply_each_criteria(&state->config.criteria, hidden_notif);
-
-		struct mako_style *style = &hidden_notif->style;
-
-		if (!style->invisible) {
-			if (style->margin.top > pending_bottom_margin) {
-				total_height += style->margin.top;
-			} else {
-				total_height += pending_bottom_margin;
-			}
-
-			struct mako_hidden_format_data data = {
-				.hidden = hidden_count,
-				.count = total_notifications,
-			};
-
-			size_t text_ln =
-				format_text(style->format, NULL, format_hidden_text, &data);
-			char *text = malloc(text_ln + 1);
-			if (text == NULL) {
-				fprintf(stderr, "allocation failed");
-				return;
-			}
-
-			format_text(style->format, text, format_hidden_text, &data);
-
-			int hidden_height = render_notification(
-				cairo, state, surface, style, text, NULL, total_height, scale, NULL, 0,
-				NULL);
-			free(text);
-
-			total_height += hidden_height;
-			pending_bottom_margin = style->margin.bottom;
-		}
-		destroy_notification(hidden_notif);
+	if (surface->configured && surface->height > 0) {
+		cairo_restore(cairo);
 	}
 
+	surface->content_height = total_height + pending_bottom_margin;
+	int max_offset = surface->content_height -
+		(surface->configured ? surface->height : 0);
+	if (max_offset < 0) {
+		max_offset = 0;
+	}
+	if (surface->scroll_offset > max_offset) {
+		surface->scroll_offset = max_offset;
+	}
+	if (surface->scroll_offset < 0) {
+		surface->scroll_offset = 0;
+	}
+
+	int available_height = 0;
+	if (surface->surface_output != NULL &&
+			surface->surface_output->height > 0) {
+		available_height = surface->surface_output->height;
+	}
+
+	int desired_height = surface->content_height;
+	if (available_height > 0 && desired_height > available_height) {
+		desired_height = available_height;
+	}
 	*rendered_width = max_width;
-	*rendered_height = total_height + pending_bottom_margin;
+	*rendered_height = desired_height;
+}
+
+static void clear_rendered_hotspots(struct mako_notification *notif) {
+	notif->hotspot.width = 0;
+	notif->hotspot.height = 0;
+	struct mako_action *action;
+	wl_list_for_each(action, &notif->actions, link) {
+		action->hotspot.width = 0;
+		action->hotspot.height = 0;
+	}
+}
+
+// Hotspots are exposed to the input code even when a row is partially hidden
+// by the viewport. Clip them to the same area that cairo clips the drawing to.
+static void clip_hotspot(struct mako_hotspot *hotspot, int32_t top,
+		int32_t bottom) {
+	int32_t hotspot_top = hotspot->y;
+	int32_t hotspot_bottom = hotspot->y + hotspot->height;
+	if (hotspot_top < top) {
+		hotspot_top = top;
+	}
+	if (hotspot_bottom > bottom) {
+		hotspot_bottom = bottom;
+	}
+	if (hotspot_bottom <= hotspot_top) {
+		hotspot->width = 0;
+		hotspot->height = 0;
+		return;
+	}
+	hotspot->y = hotspot_top;
+	hotspot->height = hotspot_bottom - hotspot_top;
+}
+
+static void clip_rendered_hotspots(struct mako_notification *notif,
+		int32_t top, int32_t bottom) {
+	clip_hotspot(&notif->hotspot, top, bottom);
+	struct mako_action *action;
+	wl_list_for_each(action, &notif->actions, link) {
+		clip_hotspot(&action->hotspot, top, bottom);
+	}
+}
+
+// Draw one notification as a card inside the center. The notification keeps
+// its own style, but is stretched to the center's inner width.
+static int render_center_row(cairo_t *cairo, struct mako_surface *surface,
+		struct mako_notification *notif, int y, int x_offset,
+		int inner_width, int scale) {
+	struct mako_style style = notif->style;
+	int margins = style.margin.left + style.margin.right;
+	int available_width = inner_width - margins;
+	// The center grows to fit its notifications, but a compositor may still
+	// cap the surface. Only shrink the card in that case.
+	if (style.width > available_width) {
+		style.width = available_width;
+	}
+	if (style.width < 1) {
+		style.width = 1;
+	}
+
+	struct mako_surface view = *surface;
+	view.width = inner_width;
+	view.anchor = ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT;
+
+	size_t text_len =
+		format_text(style.format, NULL, format_notif_text, notif);
+	char *text = malloc(text_len + 1);
+	if (text == NULL) {
+		return 0;
+	}
+	format_text(style.format, text, format_notif_text, notif);
+
+	struct mako_icon *icon = (style.icons) ? notif->icon : NULL;
+	// render_notification draws in surface-local coordinates. Translate into
+	// the panel's padded content area so cards are not drawn at the origin.
+	cairo_save(cairo);
+	cairo_translate(cairo, x_offset, 0);
+	int height = render_notification(cairo, surface->state, &view, &style,
+		text, icon, y, scale, &notif->hotspot, notif->progress,
+		&notif->actions);
+	cairo_restore(cairo);
+
+	// Keep hit-testing in panel coordinates.
+	notif->hotspot.x += x_offset;
+	struct mako_action *action;
+	wl_list_for_each(action, &notif->actions, link) {
+		action->hotspot.x += x_offset;
+	}
+
+	free(text);
+	return height;
+}
+
+static int center_notification_width(struct mako_notification *notif) {
+	int width = notif->style.width + notif->style.margin.left +
+		notif->style.margin.right;
+	return width > 1 ? width : 1;
+}
+
+void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
+		int scale, int *rendered_width, int *rendered_height) {
+	struct mako_state *state = surface->state;
+	struct mako_config *config = &state->config;
+	struct mako_style *style = &config->center_style;
+	cairo_t *cairo = buffer->cairo;
+
+	*rendered_width = *rendered_height = 0;
+
+	cairo_save(cairo);
+	cairo_set_source_rgba(cairo, 0, 0, 0, 0);
+	cairo_set_operator(cairo, CAIRO_OPERATOR_SOURCE);
+	cairo_paint(cairo);
+	cairo_restore(cairo);
+
+	int border = style->border_size;
+	if (border < 0) {
+		border = 0;
+	}
+
+	// Grow the center to fit the widest notification instead of shrinking the
+	// notification to a configured center-width that is too small.
+	int content_width = 0;
+	struct mako_notification *notif;
+	wl_list_for_each(notif, &state->notifications, link) {
+		if (!center_shows_notification(state, notif)) {
+			continue;
+		}
+		int width = center_notification_width(notif);
+		if (width > content_width) {
+			content_width = width;
+		}
+	}
+	if (config->center_show_history) {
+		wl_list_for_each(notif, &state->history, link) {
+			if (!center_shows_notification(state, notif)) {
+				continue;
+			}
+			int width = center_notification_width(notif);
+			if (width > content_width) {
+				content_width = width;
+			}
+		}
+	}
+	int min_panel_width = content_width + style->padding.left +
+		style->padding.right + 2 * border;
+	int wanted_width = style->width > min_panel_width ?
+		style->width : min_panel_width;
+	if (wanted_width < 1) {
+		wanted_width = 1;
+	}
+
+	int panel_width = surface->configured ? surface->width : wanted_width;
+	int panel_height = surface->configured ? surface->height : style->height;
+	if (panel_width < 1) {
+		panel_width = wanted_width;
+	}
+	if (panel_height < 1) {
+		panel_height = style->height;
+	}
+
+	int x0 = style->padding.left + border;
+	int y0 = style->padding.top + border;
+	int inner_width = panel_width - x0 - style->padding.right - border;
+	if (inner_width < 1) {
+		inner_width = 1;
+	}
+	int viewport_bottom = panel_height - style->padding.bottom - border;
+
+	set_font_options(cairo, surface);
+
+	// Panel background and border.
+	set_rounded_rectangle(cairo, 0, 0, panel_width, panel_height, scale,
+		style->border_radius.top, style->border_radius.right,
+		style->border_radius.bottom, style->border_radius.left);
+	set_source_u32(cairo, style->colors.background);
+	cairo_fill_preserve(cairo);
+	if (border > 0) {
+		cairo_new_path(cairo);
+		set_rounded_rectangle(cairo, border / 2.0, border / 2.0,
+			panel_width - border, panel_height - border, scale,
+			style->border_radius.top, style->border_radius.right,
+			style->border_radius.bottom, style->border_radius.left);
+		cairo_set_line_width(cairo, border * scale);
+		set_source_u32(cairo, style->colors.border);
+		cairo_stroke(cairo);
+	}
+
+	const char *label = config->center_label ? config->center_label : "";
+	const char *dismiss =
+		config->center_dismiss_label ? config->center_dismiss_label : "";
+
+	struct mako_style button_style = *style;
+	struct mako_style *fallback = &global_criteria(config)->style;
+	if (!button_style.spec.colors.action_button_background) {
+		button_style.colors.action_button_background =
+			fallback->colors.action_button_background;
+	}
+	if (!button_style.spec.colors.action_button_text) {
+		button_style.colors.action_button_text =
+			fallback->colors.action_button_text;
+	}
+	if (!button_style.spec.colors.action_button_border) {
+		button_style.colors.action_button_border =
+			fallback->colors.action_button_border;
+	}
+	if (!button_style.spec.colors.action_button_hover_background) {
+		button_style.colors.action_button_hover_background =
+			fallback->colors.action_button_hover_background;
+	}
+	if (!button_style.spec.colors.action_button_hover_text) {
+		button_style.colors.action_button_hover_text =
+			fallback->colors.action_button_hover_text;
+	}
+	if (!button_style.spec.colors.action_button_hover_border) {
+		button_style.colors.action_button_hover_border =
+			fallback->colors.action_button_hover_border;
+	}
+	if (!button_style.spec.action_button_padding) {
+		button_style.action_button_padding =
+			fallback->action_button_padding;
+	}
+	if (!button_style.spec.action_button_spacing) {
+		button_style.action_button_spacing =
+			fallback->action_button_spacing;
+	}
+	if (!button_style.spec.action_button_radius) {
+		button_style.action_button_radius =
+			fallback->action_button_radius;
+	}
+	if (!button_style.spec.action_button_border_size) {
+		button_style.action_button_border_size =
+			fallback->action_button_border_size;
+	}
+	if (!button_style.spec.action_button_text_alignment) {
+		button_style.action_button_text_alignment =
+			fallback->action_button_text_alignment;
+	}
+	if (!button_style.spec.action_button_hover_pointer) {
+		button_style.action_button_hover_pointer =
+			fallback->action_button_hover_pointer;
+	}
+
+	int action_border = button_style.action_button_border_size;
+	if (action_border < 0) {
+		action_border = 0;
+	}
+	PangoLayout *button_layout = create_action_layout(cairo, &button_style,
+		inner_width, scale, button_style.action_button_text_alignment, dismiss);
+	apply_label_markup(button_layout, dismiss, style->markup, scale);
+	int button_text_width, button_text_height;
+	pango_layout_get_pixel_size(button_layout, &button_text_width,
+		&button_text_height);
+	button_text_width /= scale;
+	button_text_height /= scale;
+
+	int button_width = button_text_width +
+		button_style.action_button_padding.left + button_style.action_button_padding.right +
+		2 * action_border;
+	int button_height = button_text_height +
+		button_style.action_button_padding.top + button_style.action_button_padding.bottom +
+		2 * action_border;
+	if (button_width < 1) {
+		button_width = 1;
+	}
+	if (button_height < 1) {
+		button_height = 1;
+	}
+	if (button_text_width < 1) {
+		button_text_width = 1;
+	}
+	// The measuring layout was sized to the whole header. Resize it to the
+	// button so centered/right-aligned text stays inside the button.
+	pango_layout_set_width(button_layout,
+		button_text_width * scale * PANGO_SCALE);
+
+	int label_width = inner_width - button_width - style->action_button_spacing;
+	if (label_width < 1) {
+		label_width = 1;
+	}
+	PangoLayout *label_layout = create_action_layout(cairo, style,
+		label_width, scale, PANGO_ALIGN_LEFT, label);
+	apply_label_markup(label_layout, label, style->markup, scale);
+	int label_width_px, label_height_px;
+	pango_layout_get_pixel_size(label_layout, &label_width_px, &label_height_px);
+	int label_height = label_height_px / scale;
+
+	int header_height = (button_height > label_height ? button_height : label_height) +
+		config->center_header_spacing;
+	int header_x = x0;
+	int header_y = y0;
+
+	set_source_u32(cairo, style->colors.text);
+	move_to(cairo, header_x,
+		header_y + (button_height - label_height) / 2, scale);
+	pango_cairo_show_layout(cairo, label_layout);
+	g_object_unref(label_layout);
+
+	bool dismiss_hover = false;
+	struct mako_seat *seat;
+	wl_list_for_each(seat, &state->seats, link) {
+		if (seat->pointer.surface == surface &&
+				seat->pointer.hovered_center_dismiss) {
+			dismiss_hover = true;
+			break;
+		}
+	}
+
+	int button_x = header_x + inner_width - button_width;
+	int button_y = header_y;
+	uint32_t button_background = dismiss_hover ?
+		button_style.colors.action_button_hover_background :
+		button_style.colors.action_button_background;
+	uint32_t button_text = dismiss_hover ?
+		button_style.colors.action_button_hover_text :
+		button_style.colors.action_button_text;
+	uint32_t button_border = dismiss_hover ?
+		button_style.colors.action_button_hover_border :
+		button_style.colors.action_button_border;
+
+	set_rounded_rectangle(cairo, button_x, button_y, button_width,
+		button_height, scale, button_style.action_button_radius,
+		button_style.action_button_radius, button_style.action_button_radius,
+		button_style.action_button_radius);
+	set_source_u32(cairo, button_background);
+	cairo_fill_preserve(cairo);
+	if (action_border > 0) {
+		// Inset the stroke like the notification action buttons, so a 1px
+		// border is fully visible instead of being half-clipped.
+		cairo_new_path(cairo);
+		set_rounded_rectangle(cairo, button_x + action_border / 2.0,
+			button_y + action_border / 2.0,
+			button_width - action_border, button_height - action_border,
+			scale, button_style.action_button_radius,
+			button_style.action_button_radius,
+			button_style.action_button_radius,
+			button_style.action_button_radius);
+		cairo_set_line_width(cairo, action_border * scale);
+		set_source_u32(cairo, button_border);
+		cairo_stroke(cairo);
+	}
+	set_source_u32(cairo, button_text);
+	move_to(cairo, button_x + action_border + button_style.action_button_padding.left,
+		button_y + action_border + button_style.action_button_padding.top, scale);
+	pango_cairo_show_layout(cairo, button_layout);
+	g_object_unref(button_layout);
+
+	surface->dismiss_hotspot.x = button_x;
+	surface->dismiss_hotspot.y = button_y;
+	surface->dismiss_hotspot.width = button_width;
+	surface->dismiss_hotspot.height = button_height;
+
+	int row_y = header_y + header_height;
+
+	int clip_height = viewport_bottom - row_y;
+	if (clip_height < 0) {
+		clip_height = 0;
+	}
+	cairo_save(cairo);
+	cairo_rectangle(cairo, header_x * scale, row_y * scale,
+		inner_width * scale, clip_height * scale);
+	cairo_clip(cairo);
+
+	wl_list_for_each(notif, &state->notifications, link) {
+		clear_rendered_hotspots(notif);
+		if (!center_shows_notification(state, notif)) {
+			continue;
+		}
+		int draw_y = row_y + notif->style.margin.top -
+			surface->scroll_offset;
+		int height = render_center_row(cairo, surface, notif, draw_y,
+			x0, inner_width, scale);
+		clip_rendered_hotspots(notif, row_y, viewport_bottom);
+		row_y += notif->style.margin.top + height + notif->style.margin.bottom;
+	}
+
+	if (config->center_show_history) {
+		wl_list_for_each(notif, &state->history, link) {
+			clear_rendered_hotspots(notif);
+			if (!center_shows_notification(state, notif)) {
+				clear_notification_hover(notif);
+				continue;
+			}
+			int draw_y = row_y + notif->style.margin.top -
+				surface->scroll_offset;
+			int height = render_center_row(cairo, surface, notif, draw_y,
+				x0, inner_width, scale);
+			clip_rendered_hotspots(notif, row_y, viewport_bottom);
+			row_y += notif->style.margin.top + height +
+				notif->style.margin.bottom;
+		}
+	}
+
+	cairo_restore(cairo);
+
+	surface->content_height = row_y + style->padding.bottom + border;
+	int max_offset = surface->content_height - panel_height;
+	if (max_offset < 0) {
+		max_offset = 0;
+	}
+	if (surface->scroll_offset > max_offset) {
+		surface->scroll_offset = max_offset;
+	}
+
+	*rendered_width = surface->configured ? surface->width : style->width;
+	*rendered_height = surface->configured ? surface->height : style->height;
 }

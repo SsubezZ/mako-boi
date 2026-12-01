@@ -8,6 +8,7 @@
 
 #include "enum.h"
 #include "mako.h"
+#include "center.h"
 #include "config.h"
 #include "criteria.h"
 #include "mode.h"
@@ -420,9 +421,11 @@ struct mako_criteria *global_criteria(struct mako_config *config) {
 
 // Iterate through `criteria_list`, applying the style from each matching
 // criteria to `notif`. Returns the number of criteria that matched, or -1 if
-// a failure occurs.
+// a failure occurs. If `assign_surface` is false, the notification's surface
+// is left untouched (used for archived notifications that are only rendered
+// by the center).
 ssize_t apply_each_criteria(struct wl_list *criteria_list,
-		struct mako_notification *notif) {
+		struct mako_notification *notif, bool assign_surface) {
 	ssize_t match_count = 0;
 
 	struct mako_criteria *criteria;
@@ -437,19 +440,29 @@ ssize_t apply_each_criteria(struct wl_list *criteria_list,
 		}
 	}
 
-	struct mako_surface *surface;
-	wl_list_for_each(surface, &notif->state->surfaces, link) {
-		if (!strcmp(surface->configured_output, notif->style.output) &&
-				surface->anchor == notif->style.anchor &&
-				surface->layer == notif->style.layer) {
-			notif->surface = surface;
-			break;
-		}
-	}
+	if (assign_surface) {
+		if (notif->state->center_visible) {
+			notif->surface = center_get_surface(notif->state, true);
+		} else {
+			struct mako_surface *surface;
+			wl_list_for_each(surface, &notif->state->surfaces, link) {
+				if (surface->center) {
+					continue;
+				}
+				if (!strcmp(surface->configured_output, notif->style.output) &&
+						surface->anchor == notif->style.anchor &&
+						surface->layer == notif->style.layer) {
+					notif->surface = surface;
+					break;
+				}
+			}
 
-	if (!notif->surface) {
-		notif->surface = create_surface(notif->state, notif->style.output,
-			notif->style.layer, notif->style.anchor);
+			if (!notif->surface) {
+				notif->surface = create_surface(notif->state,
+					notif->style.output, notif->style.layer,
+					notif->style.anchor);
+			}
+		}
 	}
 
 	return match_count;

@@ -910,6 +910,39 @@ static int run_mode(sd_bus *bus, int argc, char *argv[]) {
 	return 0;
 }
 
+static int run_center(sd_bus *bus, int argc, char *argv[]) {
+	int visible = -1;
+
+	if (argc > 2) {
+		fprintf(stderr, "Usage: makoctl center [show|hide|toggle]\n");
+		return -EINVAL;
+	}
+	if (argc == 2) {
+		if (strcmp(argv[1], "show") == 0) {
+			visible = 1;
+		} else if (strcmp(argv[1], "hide") == 0) {
+			visible = 0;
+		} else if (strcmp(argv[1], "toggle") != 0) {
+			fprintf(stderr, "Invalid center command: %s\n", argv[1]);
+			return -EINVAL;
+		}
+	}
+
+	if (visible < 0) {
+		int current = 0;
+		int ret = sd_bus_get_property_trivial(bus,
+			"org.freedesktop.Notifications", "/fr/emersion/Mako",
+			"fr.emersion.Mako", "CenterVisible", NULL, 'b', &current);
+		if (ret < 0) {
+			log_neg_errno(ret, "failed to get CenterVisible property");
+			return ret;
+		}
+		visible = !current;
+	}
+
+	return call_method(bus, "SetCenterVisible", NULL, "b", visible);
+}
+
 static const char usage[] =
 	"Usage: makoctl <command> [options...]\n"
 	"\n"
@@ -932,6 +965,7 @@ static const char usage[] =
 	"                                 notification if none is given\n"
 	"  list [-j]                      List notifications\n"
 	"  history [-j]                   List history\n"
+	"  center [show|hide|toggle]      Show, hide or toggle the notification center\n"
 	"  reload                         Reload the configuration file\n"
 	"  mode                           List modes\n"
 	"  mode [-a mode]... [-r mode]... Add/remove modes\n"
@@ -969,6 +1003,8 @@ int main(int argc, char *argv[]) {
 		ret = run_history(bus, cmd_argc, cmd_argv);
 	} else if (strcmp(cmd, "list") == 0) {
 		ret = run_list(bus, cmd_argc, cmd_argv);
+	} else if (strcmp(cmd, "center") == 0) {
+		ret = run_center(bus, cmd_argc, cmd_argv);
 	} else if (strcmp(cmd, "menu") == 0) {
 		ret = run_menu(bus, cmd_argc, cmd_argv);
 	} else if (strcmp(cmd, "mode") == 0) {

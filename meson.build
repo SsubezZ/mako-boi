@@ -57,6 +57,7 @@ subdir('contrib/completions')
 subdir('protocol')
 
 src_files = [
+	'center.c',
 	'config.c',
 	'event-loop.c',
 	'dbus/dbus.c',

@@ -138,6 +138,18 @@ struct mako_config {
 	uint32_t sort_asc;
 	int32_t max_history;
 
+	// The notification center is a dedicated layer surface. Its style is
+	// configured with the `center-` option prefix.
+	struct mako_style center_style;
+	bool center; // Open the center at startup
+	bool center_fit_height;
+	bool center_full_height;
+	bool center_show_history;
+	char *center_label;
+	char *center_dismiss_label;
+	int32_t center_header_spacing;
+	int32_t center_scroll_step;
+
 	struct mako_style superstyle;
 };
 

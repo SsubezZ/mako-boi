@@ -14,6 +14,7 @@
 
 #include "config.h"
 #include "event-loop.h"
+#include "notification.h"
 #include "pool-buffer.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
@@ -42,6 +43,13 @@ struct mako_surface {
 	int32_t width, height;
 	struct pool_buffer buffers[2];
 	struct pool_buffer *current_buffer;
+
+	// Notification center specific state. Only used when `center` is true.
+	bool center;
+	bool backdrop;
+	int32_t scroll_offset;
+	int32_t content_height;
+	struct mako_hotspot dismiss_hotspot;
 };
 
 struct mako_state {
@@ -71,6 +79,10 @@ struct mako_state {
 	} cursor;
 
 	struct wl_list surfaces; // mako_surface::link
+
+	bool center_visible;
+	struct mako_surface *center_surface;
+	struct mako_surface *center_backdrop;
 
 	uint32_t last_id;
 	struct wl_list notifications; // mako_notification::link

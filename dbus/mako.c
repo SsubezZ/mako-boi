@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "center.h"
 #include "config.h"
 #include "criteria.h"
 #include "surface.h"
@@ -128,13 +129,16 @@ static int handle_restore_action(sd_bus_message *msg, void *data,
 	struct mako_notification *notif =
 		wl_container_of(state->history.next, notif, link);
 	wl_list_remove(&notif->link);
+	wl_list_init(&notif->link);
+	notif->in_history = false;
+	notif->surface = NULL;
 
 	finish_style(&notif->style);
 	init_empty_style(&notif->style);
-	apply_each_criteria(&state->config.criteria, notif);
+	apply_each_criteria(&state->config.criteria, notif, true);
 
 	insert_notification(state, notif);
-	set_dirty(notif->surface);
+	center_invalidate_notification(notif);
 
 done:
 	return sd_bus_reply_method_return(msg, "");
@@ -302,7 +306,14 @@ static int handle_list_history(sd_bus_message *msg, void *data,
 static void reapply_config(struct mako_state *state) {
 	struct mako_surface *surface, *tmp;
 	wl_list_for_each_safe(surface, tmp, &state->surfaces, link) {
+		if (surface == state->center_surface) {
+			state->center_surface = NULL;
+		}
 		destroy_surface(surface);
+	}
+
+	if (state->center_visible) {
+		center_get_surface(state, true);
 	}
 
 	struct mako_notification *notif;
@@ -316,7 +327,7 @@ static void reapply_config(struct mako_state *state) {
 
 		finish_style(&notif->style);
 		init_empty_style(&notif->style);
-		apply_each_criteria(&state->config.criteria, notif);
+		apply_each_criteria(&state->config.criteria, notif, true);
 
 		// Having to do this for every single notification really hurts... but
 		// it does do The Right Thing (tm).
@@ -327,6 +338,13 @@ static void reapply_config(struct mako_state *state) {
 		}
 		group_notifications(state, notif_criteria);
 		free(notif_criteria);
+	}
+
+	wl_list_for_each(notif, &state->history, link) {
+		notif->surface = NULL;
+		finish_style(&notif->style);
+		init_empty_style(&notif->style);
+		apply_each_criteria(&state->config.criteria, notif, false);
 	}
 
 	wl_list_for_each(surface, &state->surfaces, link) {
@@ -362,6 +380,7 @@ static int handle_reload(sd_bus_message *msg, void *data,
 		return -1;
 	}
 
+	center_set_visible(state, state->config.center);
 	reapply_config(state);
 
 	return sd_bus_reply_method_return(msg, "");
@@ -494,6 +513,31 @@ void emit_notifications_changed(struct mako_state *state) {
 	sd_bus_emit_properties_changed(state->bus, service_path, service_interface, "Notifications", NULL);
 }
 
+void emit_center_changed(struct mako_state *state) {
+	sd_bus_emit_properties_changed(state->bus, service_path, service_interface, "CenterVisible", NULL);
+}
+
+static int get_center_visible(sd_bus *bus, const char *path,
+		const char *interface, const char *property,
+		sd_bus_message *reply, void *data,
+		sd_bus_error *ret_error) {
+	struct mako_state *state = data;
+	return sd_bus_message_append(reply, "b", state->center_visible);
+}
+
+static int handle_set_center_visible(sd_bus_message *msg, void *data,
+		sd_bus_error *ret_error) {
+	struct mako_state *state = data;
+	int visible = 0;
+	int ret = sd_bus_message_read(msg, "b", &visible);
+	if (ret < 0) {
+		return ret;
+	}
+
+	center_set_visible(state, visible);
+	return sd_bus_reply_method_return(msg, "");
+}
+
 static const sd_bus_vtable service_vtable[] = {
 	SD_BUS_VTABLE_START(0),
 	SD_BUS_METHOD("DismissNotifications", "a{sv}", "", handle_dismiss, SD_BUS_VTABLE_UNPRIVILEGED),
@@ -505,7 +549,9 @@ static const sd_bus_vtable service_vtable[] = {
 	SD_BUS_METHOD("SetMode", "s", "", handle_set_mode, SD_BUS_VTABLE_UNPRIVILEGED),
 	SD_BUS_METHOD("ListModes", "", "as", handle_list_modes, SD_BUS_VTABLE_UNPRIVILEGED),
 	SD_BUS_METHOD("SetModes", "as", "", handle_set_modes, SD_BUS_VTABLE_UNPRIVILEGED),
+	SD_BUS_METHOD("SetCenterVisible", "b", "", handle_set_center_visible, SD_BUS_VTABLE_UNPRIVILEGED),
 	SD_BUS_PROPERTY("Modes", "as", get_modes, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
+	SD_BUS_PROPERTY("CenterVisible", "b", get_center_visible, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
 	SD_BUS_PROPERTY("Notifications", "aa{sv}", get_notifications, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
 	SD_BUS_VTABLE_END
 };

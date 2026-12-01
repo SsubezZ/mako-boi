@@ -15,6 +15,9 @@ static int32_t max(int32_t a, int32_t b) {
 	return (a > b) ? a : b;
 }
 
+static bool apply_style_option(struct mako_style *style, const char *name,
+	const char *value);
+
 void init_default_config(struct mako_config *config) {
 	wl_list_init(&config->criteria);
 	struct mako_criteria *new_criteria = create_criteria(config);
@@ -53,6 +56,31 @@ void init_default_config(struct mako_config *config) {
 
 	init_empty_style(&config->superstyle);
 
+	init_default_style(&config->center_style);
+	config->center_style.width = 400;
+	config->center_style.height = 600;
+	config->center_style.padding.top = 10;
+	config->center_style.padding.right = 10;
+	config->center_style.padding.bottom = 10;
+	config->center_style.padding.left = 10;
+	config->center_style.border_radius.top = 8;
+	config->center_style.border_radius.right = 8;
+	config->center_style.border_radius.bottom = 8;
+	config->center_style.border_radius.left = 8;
+	config->center_style.colors.background = 0x1E1E2EDD;
+	config->center_style.colors.text = 0xFFFFFFFF;
+	config->center_style.colors.border = 0x4C7899FF;
+	config->center_style.exclusive_zone = 0;
+
+	config->center = false;
+	config->center_fit_height = false;
+	config->center_full_height = false;
+	config->center_show_history = true;
+	config->center_label = strdup("Notifications");
+	config->center_dismiss_label = strdup("Dismiss");
+	config->center_header_spacing = 8;
+	config->center_scroll_step = 40;
+
 	config->max_history = 5;
 	config->sort_criteria = MAKO_SORT_CRITERIA_TIME;
 	config->sort_asc = 0;
@@ -64,6 +92,9 @@ void finish_config(struct mako_config *config) {
 		destroy_criteria(criteria);
 	}
 
+	finish_style(&config->center_style);
+	free(config->center_label);
+	free(config->center_dismiss_label);
 	finish_style(&config->superstyle);
 }
 
@@ -679,9 +710,42 @@ static char *expand_config_path(const char *path) {
 	return mako_asprintf("%s/%s", home, path + 2);
 }
 
+static bool has_prefix(const char *str, const char *prefix) {
+	return strncmp(str, prefix, strlen(prefix)) == 0;
+}
+
 static bool apply_config_option(struct mako_config *config, const char *name,
 		const char *value) {
-	if (strcmp(name, "sort") == 0) {
+	if (strcmp(name, "center") == 0) {
+		return parse_boolean(value, &config->center);
+	} else if (strcmp(name, "center-fit-height") == 0) {
+		return parse_boolean(value, &config->center_fit_height);
+	} else if (strcmp(name, "center-full-height") == 0) {
+		return parse_boolean(value, &config->center_full_height);
+	} else if (strcmp(name, "center-show-history") == 0) {
+		return parse_boolean(value, &config->center_show_history);
+	} else if (strcmp(name, "center-label") == 0) {
+		free(config->center_label);
+		return !!(config->center_label = strdup(value));
+	} else if (strcmp(name, "center-dismiss-label") == 0) {
+		free(config->center_dismiss_label);
+		return !!(config->center_dismiss_label = strdup(value));
+	} else if (strcmp(name, "center-header-spacing") == 0) {
+		return parse_int_ge(value, &config->center_header_spacing, 0);
+	} else if (strcmp(name, "center-scroll-step") == 0) {
+		return parse_int_ge(value, &config->center_scroll_step, 1);
+	} else if (has_prefix(name, "center-")) {
+		const char *rest = name + strlen("center-");
+		if (has_prefix(rest, "dismiss-button-")) {
+			char *mapped = mako_asprintf("action-button-%s",
+				rest + strlen("dismiss-button-"));
+			bool ok = apply_style_option(&config->center_style, mapped,
+				value);
+			free(mapped);
+			return ok;
+		}
+		return apply_style_option(&config->center_style, rest, value);
+	} else if (strcmp(name, "sort") == 0) {
 		if (strcmp(value, "+priority") == 0) {
 			config->sort_criteria |= MAKO_SORT_CRITERIA_URGENCY;
 			config->sort_asc |= MAKO_SORT_CRITERIA_URGENCY;
@@ -706,10 +770,6 @@ static bool apply_config_option(struct mako_config *config, const char *name,
 	}
 
 	return false;
-}
-
-static bool has_prefix(const char *str, const char *prefix) {
-	return strncmp(str, prefix, strlen(prefix)) == 0;
 }
 
 static bool apply_style_option(struct mako_style *style, const char *name,
@@ -1116,6 +1176,69 @@ int parse_config_arguments(struct mako_config *config, int argc, char **argv) {
 	static const struct option long_options[] = {
 		{"help", no_argument, 0, 'h'},
 		{"config", required_argument, 0, 'c'},
+		{"center", required_argument, 0, 0},
+		{"center-fit-height", required_argument, 0, 0},
+		{"center-full-height", required_argument, 0, 0},
+		{"center-show-history", required_argument, 0, 0},
+		{"center-label", required_argument, 0, 0},
+		{"center-dismiss-label", required_argument, 0, 0},
+		{"center-header-spacing", required_argument, 0, 0},
+		{"center-scroll-step", required_argument, 0, 0},
+		{"center-font", required_argument, 0, 0},
+		{"center-background-color", required_argument, 0, 0},
+		{"center-text-color", required_argument, 0, 0},
+		{"center-border-color", required_argument, 0, 0},
+		{"center-border-size", required_argument, 0, 0},
+		{"center-border-radius", required_argument, 0, 0},
+		{"center-width", required_argument, 0, 0},
+		{"center-height", required_argument, 0, 0},
+		{"center-outer-margin", required_argument, 0, 0},
+		{"center-exclusive-zone", required_argument, 0, 0},
+		{"center-margin", required_argument, 0, 0},
+		{"center-padding", required_argument, 0, 0},
+		{"center-icons", required_argument, 0, 0},
+		{"center-icon-location", required_argument, 0, 0},
+		{"center-icon-path", required_argument, 0, 0},
+		{"center-max-icon-size", required_argument, 0, 0},
+		{"center-icon-radius", required_argument, 0, 0},
+		{"center-markup", required_argument, 0, 0},
+		{"center-actions", required_argument, 0, 0},
+		{"center-action-buttons", required_argument, 0, 0},
+		{"center-action-button-background-color", required_argument, 0, 0},
+		{"center-dismiss-button-background-color", required_argument, 0, 0},
+		{"center-action-button-text-color", required_argument, 0, 0},
+		{"center-dismiss-button-text-color", required_argument, 0, 0},
+		{"center-action-button-border-color", required_argument, 0, 0},
+		{"center-dismiss-button-border-color", required_argument, 0, 0},
+		{"center-action-button-border-size", required_argument, 0, 0},
+		{"center-dismiss-button-border-size", required_argument, 0, 0},
+		{"center-action-button-padding", required_argument, 0, 0},
+		{"center-dismiss-button-padding", required_argument, 0, 0},
+		{"center-action-button-spacing", required_argument, 0, 0},
+		{"center-dismiss-button-spacing", required_argument, 0, 0},
+		{"center-action-button-radius", required_argument, 0, 0},
+		{"center-dismiss-button-radius", required_argument, 0, 0},
+		{"center-action-button-text-alignment", required_argument, 0, 0},
+		{"center-dismiss-button-text-alignment", required_argument, 0, 0},
+		{"center-action-button-hover-background-color", required_argument, 0, 0},
+		{"center-dismiss-button-hover-background-color", required_argument, 0, 0},
+		{"center-action-button-hover-text-color", required_argument, 0, 0},
+		{"center-dismiss-button-hover-text-color", required_argument, 0, 0},
+		{"center-action-button-hover-border-color", required_argument, 0, 0},
+		{"center-dismiss-button-hover-border-color", required_argument, 0, 0},
+		{"center-action-button-hover-pointer", required_argument, 0, 0},
+		{"center-dismiss-button-hover-pointer", required_argument, 0, 0},
+		{"center-format", required_argument, 0, 0},
+		{"center-text-alignment", required_argument, 0, 0},
+		{"center-default-timeout", required_argument, 0, 0},
+		{"center-ignore-timeout", required_argument, 0, 0},
+		{"center-group-by", required_argument, 0, 0},
+		{"center-invisible", required_argument, 0, 0},
+		{"center-history", required_argument, 0, 0},
+		{"center-max-visible", required_argument, 0, 0},
+		{"center-output", required_argument, 0, 0},
+		{"center-layer", required_argument, 0, 0},
+		{"center-anchor", required_argument, 0, 0},
 		{"font", required_argument, 0, 0},
 		{"background-color", required_argument, 0, 0},
 		{"text-color", required_argument, 0, 0},

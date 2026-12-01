@@ -26,6 +26,7 @@ void notify_action_invoked(struct mako_action *action,
 int init_dbus_xdg(struct mako_state *state);
 
 void emit_modes_changed(struct mako_state *state);
+void emit_center_changed(struct mako_state *state);
 
 void emit_notifications_changed(struct mako_state *state);
 

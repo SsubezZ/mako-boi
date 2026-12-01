@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "center.h"
 #include "config.h"
 #include "dbus.h"
 #include "mako.h"
@@ -16,6 +17,22 @@ static const char usage[] =
 	"\n"
 	"  -h, --help                          Show help message and quit.\n"
 	"  -c, --config <path>                 Path to config file.\n"
+	"      --center <0|1>                  Open the notification center at startup.\n"
+	"      --center-fit-height <0|1>       Fit the center to the available height,\n"
+	"                                      ignoring center-height.\n"
+	"      --center-full-height <0|1>      Alias for center-fit-height.\n"
+	"      --center-show-history <0|1>     Show timed-out notifications in the center.\n"
+	"      --center-label <text>           Center header label.\n"
+	"      --center-dismiss-label <text>   Center dismiss button label.\n"
+	"      --center-header-spacing <px>   Space below the center header.\n"
+	"      --center-scroll-step <px>      Center scroll distance per wheel step.\n"
+	"      --center-width <px>             Center width.\n"
+	"      --center-height <px>            Center height.\n"
+	"      --center-anchor <position>      Center position on output.\n"
+	"      --center-layer <layer>          Center layer.\n"
+	"      --center-output <name>          Output for the center.\n"
+	"      --center-<option>               Any other style option applies to the\n"
+	"                                      center when prefixed with `center-`.\n"
 	"      --font <font>                   Font family and size.\n"
 	"      --background-color <color>      Background color.\n"
 	"      --text-color <color>            Text color.\n"
@@ -158,6 +175,8 @@ int main(int argc, char *argv[]) {
 		finish_config(&state.config);
 		return EXIT_FAILURE;
 	}
+
+	center_set_visible(&state, state.config.center);
 
 	ret = run_event_loop(&state.event_loop);
 
