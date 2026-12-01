@@ -44,8 +44,15 @@ struct mako_style_spec {
 		markup, format, text_alignment, actions, default_timeout, ignore_timeout,
 		icons, max_icon_size, icon_path, icon_border_radius, group_criteria_spec, invisible, history,
 		icon_location, max_visible, layer, output, anchor;
+	bool action_buttons, action_button_padding, action_button_spacing,
+		action_button_radius, action_button_border_size,
+		action_button_text_alignment, action_button_hover_pointer,
+		progress_height, progress_radius, progress_spacing;
 	struct {
-		bool background, text, border, progress;
+		bool background, text, border, progress, progress_full,
+			action_button_background, action_button_text, action_button_border,
+			action_button_hover_background, action_button_hover_text,
+			action_button_hover_border, action_button_hover_pointer;
 	} colors;
 	struct {
 		bool left, right, middle;
@@ -80,11 +87,31 @@ struct mako_style {
 	int default_timeout; // in ms
 	bool ignore_timeout;
 
+	bool action_buttons;
+	struct mako_directional action_button_padding;
+	int32_t action_button_spacing;
+	int32_t action_button_radius;
+	int32_t action_button_border_size;
+	PangoAlignment action_button_text_alignment;
+
+	bool action_button_hover_pointer;
+
+	int32_t progress_height;
+	int32_t progress_radius;
+	int32_t progress_spacing;
+
 	struct {
 		uint32_t background;
 		uint32_t text;
 		uint32_t border;
 		struct mako_color progress;
+		uint32_t progress_full;
+		uint32_t action_button_background;
+		uint32_t action_button_text;
+		uint32_t action_button_border;
+		uint32_t action_button_hover_background;
+		uint32_t action_button_hover_text;
+		uint32_t action_button_hover_border;
 	} colors;
 
 	struct mako_criteria_spec group_criteria_spec;

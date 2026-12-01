@@ -437,8 +437,28 @@ void notification_execute_binding(struct mako_notification *notif,
 	}
 }
 
+static bool try_invoke_action_at(struct mako_notification *notif, int32_t x,
+		int32_t y, const struct mako_binding_context *ctx) {
+	if (!notif->style.action_buttons || !notif->style.actions) {
+		return false;
+	}
+
+	struct mako_action *action;
+	wl_list_for_each(action, &notif->actions, link) {
+		if (action->hotspot.width <= 0 || action->hotspot.height <= 0) {
+			continue;
+		}
+		if (hotspot_at(&action->hotspot, x, y)) {
+			try_invoke_action(notif, action->key, ctx);
+			return true;
+		}
+	}
+
+	return false;
+}
+
 void notification_handle_button(struct mako_notification *notif, uint32_t button,
-		enum wl_pointer_button_state state,
+		enum wl_pointer_button_state state, int32_t x, int32_t y,
 		const struct mako_binding_context *ctx) {
 	if (state != WL_POINTER_BUTTON_STATE_PRESSED) {
 		return;
@@ -451,8 +471,11 @@ void notification_handle_button(struct mako_notification *notif, uint32_t button
 	}
 }
 
-void notification_handle_touch(struct mako_notification *notif,
-		const struct mako_binding_context *ctx) {
+void notification_handle_touch(struct mako_notification *notif, int32_t x,
+		int32_t y, const struct mako_binding_context *ctx) {
+	if (try_invoke_action_at(notif, x, y, ctx)) {
+		return;
+	}
 	notification_execute_binding(notif, &notif->style.touch_binding, ctx);
 }
 

@@ -55,6 +55,8 @@ struct mako_action {
 	struct wl_list link; // mako_notification::actions
 	char *key;
 	char *title;
+	struct mako_hotspot hotspot; // Set when rendered as a button
+	bool hover; // Pointer is currently over this button
 };
 
 enum mako_notification_close_reason {
@@ -99,9 +101,10 @@ struct mako_notification *get_tagged_notification(struct mako_state *state, cons
 size_t format_notification(struct mako_notification *notif, const char *format,
 	char *buf);
 void notification_handle_button(struct mako_notification *notif, uint32_t button,
-	enum wl_pointer_button_state state, const struct mako_binding_context *ctx);
-void notification_handle_touch(struct mako_notification *notif,
+	enum wl_pointer_button_state state, int32_t x, int32_t y,
 	const struct mako_binding_context *ctx);
+void notification_handle_touch(struct mako_notification *notif, int32_t x,
+	int32_t y, const struct mako_binding_context *ctx);
 void notification_execute_binding(struct mako_notification *notif,
 	const struct mako_binding *binding, const struct mako_binding_context *ctx);
 void insert_notification(struct mako_state *state, struct mako_notification *notif);

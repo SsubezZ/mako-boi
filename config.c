@@ -112,11 +112,33 @@ void init_default_style(struct mako_style *style) {
 	style->default_timeout = 0;
 	style->ignore_timeout = false;
 
+	style->action_buttons = true;
+	style->action_button_padding.top = 3;
+	style->action_button_padding.right = 8;
+	style->action_button_padding.bottom = 3;
+	style->action_button_padding.left = 8;
+	style->action_button_spacing = 5;
+	style->action_button_radius = 3;
+	style->action_button_border_size = 0;
+	style->action_button_text_alignment = PANGO_ALIGN_CENTER;
+	style->action_button_hover_pointer = true;
+
+	style->progress_height = 4;
+	style->progress_radius = 0;
+	style->progress_spacing = 5;
+
 	style->colors.background = 0x285577FF;
 	style->colors.text = 0xFFFFFFFF;
 	style->colors.border = 0x4C7899FF;
 	style->colors.progress.value = 0x5588AAFF;
 	style->colors.progress.operator = CAIRO_OPERATOR_OVER;
+	style->colors.progress_full = 0x00000080;
+	style->colors.action_button_background = 0x4C7899FF;
+	style->colors.action_button_text = 0xFFFFFFFF;
+	style->colors.action_button_border = 0x4C7899FF;
+	style->colors.action_button_hover_background = 0x5D8CAEFF;
+	style->colors.action_button_hover_text = 0xFFFFFFFF;
+	style->colors.action_button_hover_border = 0x5D8CAEFF;
 
 	style->group_criteria_spec.none = true;
 	style->invisible = false;
@@ -307,6 +329,92 @@ bool apply_style(struct mako_style *target, const struct mako_style *style) {
 		target->spec.actions = true;
 	}
 
+	if (style->spec.action_buttons) {
+		target->action_buttons = style->action_buttons;
+		target->spec.action_buttons = true;
+	}
+
+	if (style->spec.action_button_padding) {
+		target->action_button_padding = style->action_button_padding;
+		target->spec.action_button_padding = true;
+	}
+
+	if (style->spec.action_button_spacing) {
+		target->action_button_spacing = style->action_button_spacing;
+		target->spec.action_button_spacing = true;
+	}
+
+	if (style->spec.action_button_radius) {
+		target->action_button_radius = style->action_button_radius;
+		target->spec.action_button_radius = true;
+	}
+
+	if (style->spec.action_button_border_size) {
+		target->action_button_border_size = style->action_button_border_size;
+		target->spec.action_button_border_size = true;
+	}
+
+	if (style->spec.action_button_text_alignment) {
+		target->action_button_text_alignment =
+			style->action_button_text_alignment;
+		target->spec.action_button_text_alignment = true;
+	}
+
+	if (style->spec.action_button_hover_pointer) {
+		target->action_button_hover_pointer =
+			style->action_button_hover_pointer;
+		target->spec.action_button_hover_pointer = true;
+	}
+
+	if (style->spec.progress_height) {
+		target->progress_height = style->progress_height;
+		target->spec.progress_height = true;
+	}
+
+	if (style->spec.progress_radius) {
+		target->progress_radius = style->progress_radius;
+		target->spec.progress_radius = true;
+	}
+
+	if (style->spec.progress_spacing) {
+		target->progress_spacing = style->progress_spacing;
+		target->spec.progress_spacing = true;
+	}
+
+	if (style->spec.colors.action_button_background) {
+		target->colors.action_button_background =
+			style->colors.action_button_background;
+		target->spec.colors.action_button_background = true;
+	}
+
+	if (style->spec.colors.action_button_text) {
+		target->colors.action_button_text = style->colors.action_button_text;
+		target->spec.colors.action_button_text = true;
+	}
+
+	if (style->spec.colors.action_button_border) {
+		target->colors.action_button_border = style->colors.action_button_border;
+		target->spec.colors.action_button_border = true;
+	}
+
+	if (style->spec.colors.action_button_hover_background) {
+		target->colors.action_button_hover_background =
+			style->colors.action_button_hover_background;
+		target->spec.colors.action_button_hover_background = true;
+	}
+
+	if (style->spec.colors.action_button_hover_text) {
+		target->colors.action_button_hover_text =
+			style->colors.action_button_hover_text;
+		target->spec.colors.action_button_hover_text = true;
+	}
+
+	if (style->spec.colors.action_button_hover_border) {
+		target->colors.action_button_hover_border =
+			style->colors.action_button_hover_border;
+		target->spec.colors.action_button_hover_border = true;
+	}
+
 	if (style->spec.default_timeout) {
 		target->default_timeout = style->default_timeout;
 		target->spec.default_timeout = true;
@@ -430,6 +538,16 @@ bool apply_superset_style(
 	target->spec.default_timeout = true;
 	target->spec.markup = true;
 	target->spec.actions = true;
+	target->spec.action_buttons = true;
+	target->spec.action_button_padding = true;
+	target->spec.action_button_spacing = true;
+	target->spec.action_button_radius = true;
+	target->spec.action_button_border_size = true;
+	target->spec.action_button_text_alignment = true;
+	target->spec.action_button_hover_pointer = true;
+	target->spec.progress_height = true;
+	target->spec.progress_radius = true;
+	target->spec.progress_spacing = true;
 	target->spec.history = true;
 	target->spec.format = true;
 
@@ -483,6 +601,29 @@ bool apply_superset_style(
 
 		target->markup |= style->markup;
 		target->actions |= style->actions;
+		target->action_buttons |= style->action_buttons;
+		target->action_button_padding.top =
+			max(style->action_button_padding.top, target->action_button_padding.top);
+		target->action_button_padding.right =
+			max(style->action_button_padding.right, target->action_button_padding.right);
+		target->action_button_padding.bottom =
+			max(style->action_button_padding.bottom, target->action_button_padding.bottom);
+		target->action_button_padding.left =
+			max(style->action_button_padding.left, target->action_button_padding.left);
+		target->action_button_spacing =
+			max(style->action_button_spacing, target->action_button_spacing);
+		target->action_button_radius =
+			max(style->action_button_radius, target->action_button_radius);
+		target->action_button_border_size =
+			max(style->action_button_border_size, target->action_button_border_size);
+		target->action_button_hover_pointer |=
+			style->action_button_hover_pointer;
+		target->progress_height =
+			max(style->progress_height, target->progress_height);
+		target->progress_radius =
+			max(style->progress_radius, target->progress_radius);
+		target->progress_spacing =
+			max(style->progress_spacing, target->progress_spacing);
 		target->history |= style->history;
 
 		// We do need to be safe about this one though.
@@ -636,6 +777,62 @@ static bool apply_style_option(struct mako_style *style, const char *name,
 		return spec->markup = parse_boolean(value, &style->markup);
 	} else if (strcmp(name, "actions") == 0) {
 		return spec->actions = parse_boolean(value, &style->actions);
+	} else if (strcmp(name, "action-buttons") == 0) {
+		return spec->action_buttons = parse_boolean(value, &style->action_buttons);
+	} else if (strcmp(name, "action-button-background-color") == 0) {
+		return spec->colors.action_button_background =
+			parse_color(value, &style->colors.action_button_background);
+	} else if (strcmp(name, "action-button-text-color") == 0) {
+		return spec->colors.action_button_text =
+			parse_color(value, &style->colors.action_button_text);
+	} else if (strcmp(name, "action-button-padding") == 0) {
+		return spec->action_button_padding =
+			parse_directional(value, &style->action_button_padding);
+	} else if (strcmp(name, "action-button-spacing") == 0) {
+		return spec->action_button_spacing =
+			parse_int_ge(value, &style->action_button_spacing, 0);
+	} else if (strcmp(name, "action-button-radius") == 0) {
+		return spec->action_button_radius =
+			parse_int_ge(value, &style->action_button_radius, 0);
+	} else if (strcmp(name, "action-button-border-color") == 0) {
+		return spec->colors.action_button_border =
+			parse_color(value, &style->colors.action_button_border);
+	} else if (strcmp(name, "action-button-border-size") == 0) {
+		return spec->action_button_border_size =
+			parse_int_ge(value, &style->action_button_border_size, 0);
+	} else if (strcmp(name, "action-button-text-alignment") == 0) {
+		if (strcmp(value, "left") == 0) {
+			style->action_button_text_alignment = PANGO_ALIGN_LEFT;
+		} else if (strcmp(value, "center") == 0) {
+			style->action_button_text_alignment = PANGO_ALIGN_CENTER;
+		} else if (strcmp(value, "right") == 0) {
+			style->action_button_text_alignment = PANGO_ALIGN_RIGHT;
+		} else {
+			return false;
+		}
+		spec->action_button_text_alignment = true;
+		return true;
+	} else if (strcmp(name, "action-button-hover-background-color") == 0) {
+		return spec->colors.action_button_hover_background =
+			parse_color(value, &style->colors.action_button_hover_background);
+	} else if (strcmp(name, "action-button-hover-text-color") == 0) {
+		return spec->colors.action_button_hover_text =
+			parse_color(value, &style->colors.action_button_hover_text);
+	} else if (strcmp(name, "action-button-hover-border-color") == 0) {
+		return spec->colors.action_button_hover_border =
+			parse_color(value, &style->colors.action_button_hover_border);
+	} else if (strcmp(name, "action-button-hover-pointer") == 0) {
+		return spec->action_button_hover_pointer =
+			parse_boolean(value, &style->action_button_hover_pointer);
+	} else if (strcmp(name, "progress-height") == 0) {
+		return spec->progress_height =
+			parse_int_ge(value, &style->progress_height, 1);
+	} else if (strcmp(name, "progress-radius") == 0) {
+		return spec->progress_radius =
+			parse_int_ge(value, &style->progress_radius, 0);
+	} else if (strcmp(name, "progress-spacing") == 0) {
+		return spec->progress_spacing =
+			parse_int_ge(value, &style->progress_spacing, 0);
 	} else if (strcmp(name, "format") == 0) {
 		free(style->format);
 		return spec->format = parse_format(value, &style->format);
@@ -931,6 +1128,22 @@ int parse_config_arguments(struct mako_config *config, int argc, char **argv) {
 		{"icon-radius", required_argument, 0, 0},
 		{"markup", required_argument, 0, 0},
 		{"actions", required_argument, 0, 0},
+		{"action-buttons", required_argument, 0, 0},
+		{"action-button-background-color", required_argument, 0, 0},
+		{"action-button-text-color", required_argument, 0, 0},
+		{"action-button-padding", required_argument, 0, 0},
+		{"action-button-spacing", required_argument, 0, 0},
+		{"action-button-radius", required_argument, 0, 0},
+		{"action-button-border-color", required_argument, 0, 0},
+		{"action-button-border-size", required_argument, 0, 0},
+		{"action-button-text-alignment", required_argument, 0, 0},
+		{"action-button-hover-background-color", required_argument, 0, 0},
+		{"action-button-hover-text-color", required_argument, 0, 0},
+		{"action-button-hover-border-color", required_argument, 0, 0},
+		{"action-button-hover-pointer", required_argument, 0, 0},
+		{"progress-height", required_argument, 0, 0},
+		{"progress-radius", required_argument, 0, 0},
+		{"progress-spacing", required_argument, 0, 0},
 		{"format", required_argument, 0, 0},
 		{"max-visible", required_argument, 0, 0},
 		{"max-history", required_argument, 0, 0},

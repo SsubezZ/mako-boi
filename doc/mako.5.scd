@@ -257,6 +257,78 @@ Supported actions:
 
 	Default: 1
 
+*action-buttons*=0|1
+	Render each notification action as a clickable button below the
+	notification text. Left-clicking a button (or tapping it) invokes that
+	action and dismisses the notification. Requires *actions* to be enabled.
+
+	Default: 1
+
+*action-button-background-color*=*_color_*
+	Background color of action buttons. See *COLORS* for more information.
+
+	Default: #4C7899FF
+
+*action-button-text-color*=*_color_*
+	Text color of action buttons. See *COLORS* for more information.
+
+	Default: #FFFFFFFF
+
+*action-button-padding*=*_directional_*
+	Padding inside each action button, and the minimum space between the
+	button label and its edges. See *DIRECTIONAL VALUES* for more information.
+
+	Default: 3 8
+
+*action-button-spacing*=*_px_*
+	Space between adjacent action buttons, and between the text and the
+	action buttons.
+
+	Default: 5
+
+*action-button-radius*=*_px_*
+	Corner radius of action buttons.
+
+	Default: 3
+
+*action-button-border-color*=*_color_*
+	Border color of action buttons. See *COLORS* for more information. Only
+	used when *action-button-border-size* is greater than zero.
+
+	Default: #4C7899FF
+
+*action-button-border-size*=*_px_*
+	Border size of action buttons. The border is drawn inside the button.
+
+	Default: 0
+
+*action-button-text-alignment*=left|center|right
+	Alignment of labels inside action buttons.
+
+	Default: center
+
+*action-button-hover-background-color*=*_color_*
+	Background color of an action button while the pointer is over it. See
+	*COLORS* for more information.
+
+	Default: #5D8CAEFF
+
+*action-button-hover-text-color*=*_color_*
+	Label color of an action button while the pointer is over it.
+
+	Default: #FFFFFFFF
+
+*action-button-hover-border-color*=*_color_*
+	Border color of an action button while the pointer is over it. Only used
+	when *action-button-border-size* is greater than zero.
+
+	Default: #5D8CAEFF
+
+*action-button-hover-pointer*=0|1
+	Show a pointer cursor while the pointer is over an action button.
+
+	Default: 1
+
 *history*=0|1
 	If set, mako will save notifications that have reached their timeout
 	into the history buffer instead of immediately deleting them.

@@ -28,6 +28,7 @@ _mako()
     '--icon-radius'
     '--markup'
     '--actions'
+    '--action-buttons'
     '--format'
     '--hidden-format'
     '--max-visible'
@@ -46,7 +47,7 @@ _mako()
       COMPREPLY=($(compgen -f -- "$cur"))
       return
       ;;
-    --icons|--markup|--actions|--history|--ignore-timeout)
+    --icons|--markup|--actions|--action-buttons|--action-button-hover-pointer|--history|--ignore-timeout)
       COMPREPLY=($(compgen -W "0 1" -- "$cur"))
       return
       ;;
