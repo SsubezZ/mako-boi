@@ -74,6 +74,12 @@ the _SetCenterVisible_ method and the _CenterVisible_ property.
 
 	Default: 8
 
+*center-item-spacing*=px
+	Space between notifications shown in the center. Applied only between
+	rows, not before the first or after the last.
+
+	Default: 0
+
 *center-scroll-step*=px
 	Scroll distance for one wheel step in the center.
 

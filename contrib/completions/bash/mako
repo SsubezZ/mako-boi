@@ -18,6 +18,7 @@ _mako()
     '--center-label'
     '--center-dismiss-label'
     '--center-header-spacing'
+    '--center-item-spacing'
     '--center-scroll-step'
     '--center-width'
     '--center-height'

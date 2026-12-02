@@ -15,6 +15,7 @@ _arguments \
     '--center-label[Text shown in the center header.]:label:' \
     '--center-dismiss-label[Label of the center dismiss button.]:label:' \
     '--center-header-spacing[Space below the center header in px.]:spacing:' \
+    '--center-item-spacing[Space between center notifications in px.]:spacing:' \
     '--center-scroll-step[Center scroll step in px.]:step:' \
     '--center-width[Center width.]:width:' \
     '--center-height[Center height in px.]:height:' \

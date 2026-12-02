@@ -76,6 +76,7 @@ center-show-history=1
 center-label=Notifications
 center-dismiss-label=Dismiss
 center-header-spacing=8
+center-item-spacing=0
 center-scroll-step=40
 center-width=400
 center-height=600

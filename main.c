@@ -26,6 +26,7 @@ static const char usage[] =
 	"      --center-label <text>           Center header label.\n"
 	"      --center-dismiss-label <text>   Center dismiss button label.\n"
 	"      --center-header-spacing <px>   Space below the center header.\n"
+	"      --center-item-spacing <px>     Space between center notifications.\n"
 	"      --center-scroll-step <px>      Center scroll distance per wheel step.\n"
 	"      --center-width <px>             Fallback center width when empty.\n"
 	"      --center-height <px>            Center height.\n"

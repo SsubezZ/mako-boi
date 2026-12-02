@@ -89,6 +89,7 @@ void init_default_config(struct mako_config *config) {
 	config->center_label = strdup("Notifications");
 	config->center_dismiss_label = strdup("Dismiss");
 	config->center_header_spacing = 8;
+	config->center_item_spacing = 0;
 	config->center_scroll_step = 40;
 
 	config->max_history = 5;
@@ -744,6 +745,8 @@ static bool apply_config_option(struct mako_config *config, const char *name,
 		return !!(config->center_dismiss_label = strdup(value));
 	} else if (strcmp(name, "center-header-spacing") == 0) {
 		return parse_int_ge(value, &config->center_header_spacing, 0);
+	} else if (strcmp(name, "center-item-spacing") == 0) {
+		return parse_int_ge(value, &config->center_item_spacing, 0);
 	} else if (strcmp(name, "center-scroll-step") == 0) {
 		return parse_int_ge(value, &config->center_scroll_step, 1);
 	} else if (has_prefix(name, "center-")) {
@@ -1207,6 +1210,7 @@ int parse_config_arguments(struct mako_config *config, int argc, char **argv) {
 		{"center-label", required_argument, 0, 0},
 		{"center-dismiss-label", required_argument, 0, 0},
 		{"center-header-spacing", required_argument, 0, 0},
+		{"center-item-spacing", required_argument, 0, 0},
 		{"center-scroll-step", required_argument, 0, 0},
 		{"center-font", required_argument, 0, 0},
 		{"center-background-color", required_argument, 0, 0},

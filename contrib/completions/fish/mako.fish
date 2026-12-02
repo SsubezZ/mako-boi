@@ -16,6 +16,7 @@ complete -c mako -l center-show-history -d 'Show timed-out notifications in the 
 complete -c mako -l center-label -d 'Center header label' -x
 complete -c mako -l center-dismiss-label -d 'Center dismiss button label' -x
 complete -c mako -l center-header-spacing -d 'Space below the center header in px' -x
+complete -c mako -l center-item-spacing -d 'Space between center notifications in px' -x
 complete -c mako -l center-scroll-step -d 'Center scroll step in px' -x
 complete -c mako -l center-width -d 'Center width' -x
 complete -c mako -l center-height -d 'Center height in px' -x

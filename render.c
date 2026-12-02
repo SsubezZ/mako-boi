@@ -1107,7 +1107,7 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 		inner_width * scale, clip_height * scale);
 	cairo_clip(cairo);
 
-	int item_spacing = 10;
+	int item_spacing = config->center_item_spacing;
 	bool first_row = true;
 	wl_list_for_each(notif, &state->notifications, link) {
 		clear_rendered_hotspots(notif);

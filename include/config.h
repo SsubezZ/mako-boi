@@ -149,6 +149,7 @@ struct mako_config {
 	char *center_label;
 	char *center_dismiss_label;
 	int32_t center_header_spacing;
+	int32_t center_item_spacing;
 	int32_t center_scroll_step;
 
 	struct mako_style superstyle;
