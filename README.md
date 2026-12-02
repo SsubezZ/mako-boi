@@ -2,9 +2,17 @@
 
 A lightweight notification daemon for Wayland. This fork has support for action-buttons, control-center like swaync, progress-bar with customizations and some fixes and behaviours I prefer.
 
-<p align="center">
-<img width="519" height="340" alt="mako-showcase" src="https://github.com/user-attachments/assets/a57b4271-b0b6-4986-bc9f-b732b3761529" />
-</p>
+Arch Linux ([AUR](https://aur.archlinux.org/packages/mako-boi-git)):
+  ```bash
+  yay -S mako-boi-git
+  ```
+
+<table>
+  <tr>
+    <td valign="top"><img alt="mako-showcase" src="https://github.com/user-attachments/assets/a57b4271-b0b6-4986-bc9f-b732b3761529" /></td>
+    <td valign="top"><img alt="mako-center" src="https://github.com/user-attachments/assets/cfbdc706-6077-4a30-bceb-68f735c268e5" /></td>
+  </tr>
+</table>
 
 mako implements the [FreeDesktop Notifications Specification][spec].
 
@@ -12,10 +20,11 @@ Feel free to join the IRC channel: [#emersion on irc.libera.chat][irc].
 
 ## Running
 
-
 `mako` will run automatically when a notification is emitted. This happens via
 D-Bus activation, so you don't really need to explicitly start it up (this also
 allows delaying its startup time and speed up system startup).
+
+Toggle Notification Center with `makoctl center toggle`
 
 If you have several notification daemons installed though, you might want to
 explicitly start this one. Some ways of achieving this is:
