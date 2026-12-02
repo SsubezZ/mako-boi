@@ -13,6 +13,7 @@ _mako()
     '--center'
     '--center-fit-height'
     '--center-full-height'
+    '--center-auto-width'
     '--center-show-history'
     '--center-label'
     '--center-dismiss-label'
@@ -90,7 +91,7 @@ _mako()
       COMPREPLY=($(compgen -f -- "$cur"))
       return
       ;;
-    --center|--center-fit-height|--center-full-height|--center-show-history|--center-icons|--center-markup|--center-actions|--center-dismiss-buttons|--center-dismiss-button-hover-pointer|--center-invisible|--center-history|--center-ignore-timeout|--icons|--markup|--actions|--action-buttons|--action-button-hover-pointer|--history|--ignore-timeout)
+    --center|--center-fit-height|--center-full-height|--center-auto-width|--center-show-history|--center-icons|--center-markup|--center-actions|--center-dismiss-buttons|--center-dismiss-button-hover-pointer|--center-invisible|--center-history|--center-ignore-timeout|--icons|--markup|--actions|--action-buttons|--action-button-hover-pointer|--history|--ignore-timeout)
       COMPREPLY=($(compgen -W "0 1" -- "$cur"))
       return
       ;;

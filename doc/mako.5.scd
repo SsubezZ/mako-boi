@@ -91,12 +91,20 @@ the _SetCenterVisible_ method and the _CenterVisible_ property.
 
 	Default: 0
 
+*center-auto-width*=0|1
+	Ignore _center-width_ and size the center to the widest notification plus
+	_center-padding_ and _center-border-size_. When the center has no
+	notifications, the global notification _width_ is used so the center does
+	not resize as notifications appear and expire.
+
+	Default: 0
+
 The center is configured with its own style. Any *STYLE OPTIONS* may be used
 with a _center-_ prefix. The most relevant ones are listed below.
 
 *center-width*=px
-	Center width. The center always grows to fit the widest notification plus
-	its margins and the panel padding, so a smaller value is ignored.
+	Center width. Ignored when _center-auto-width_ is enabled and the center
+	has notifications.
 
 	Default: 400
 
@@ -137,7 +145,8 @@ with a _center-_ prefix. The most relevant ones are listed below.
 	Default: 10
 
 *center-padding*=_directional_
-	Padding inside the center surface.
+	Padding inside the center surface. This is independent of
+	_center-border-radius_.
 
 	Default: 10
 

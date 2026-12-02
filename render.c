@@ -770,25 +770,22 @@ static void clip_rendered_hotspots(struct mako_notification *notif,
 }
 
 // Draw one notification as a card inside the center. The notification keeps
-// its own style, but is stretched to the center's inner width.
+// its own style, but the center controls spacing and horizontal placement.
+// Notification margins are reset so they don't add extra gaps around the card.
 static int render_center_row(cairo_t *cairo, struct mako_surface *surface,
 		struct mako_notification *notif, int y, int x_offset,
 		int inner_width, int scale) {
 	struct mako_style style = notif->style;
-	int margins = style.margin.left + style.margin.right;
-	int available_width = inner_width - margins;
-	// The center grows to fit its notifications, but a compositor may still
-	// cap the surface. Only shrink the card in that case.
-	if (style.width > available_width) {
-		style.width = available_width;
+	style.margin.top = 0;
+	style.margin.right = 0;
+	style.margin.bottom = 0;
+	style.margin.left = 0;
+	if (style.width > inner_width) {
+		style.width = inner_width;
 	}
 	if (style.width < 1) {
 		style.width = 1;
 	}
-
-	struct mako_surface view = *surface;
-	view.width = inner_width;
-	view.anchor = ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT;
 
 	size_t text_len =
 		format_text(style.format, NULL, format_notif_text, notif);
@@ -799,8 +796,14 @@ static int render_center_row(cairo_t *cairo, struct mako_surface *surface,
 	format_text(style.format, text, format_notif_text, notif);
 
 	struct mako_icon *icon = (style.icons) ? notif->icon : NULL;
-	// render_notification draws in surface-local coordinates. Translate into
-	// the panel's padded content area so cards are not drawn at the origin.
+
+	// Render in the panel's content area. A left-anchored view with
+	// inner_width makes render_notification place the card at x=0, and the
+	// translation moves it into the padded panel content box.
+	struct mako_surface view = *surface;
+	view.width = inner_width;
+	view.anchor = ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT;
+
 	cairo_save(cairo);
 	cairo_translate(cairo, x_offset, 0);
 	int height = render_notification(cairo, surface->state, &view, &style,
@@ -820,8 +823,8 @@ static int render_center_row(cairo_t *cairo, struct mako_surface *surface,
 }
 
 static int center_notification_width(struct mako_notification *notif) {
-	int width = notif->style.width + notif->style.margin.left +
-		notif->style.margin.right;
+	// Center controls spacing; ignore notification margin.
+	int width = notif->style.width;
 	return width > 1 ? width : 1;
 }
 
@@ -845,8 +848,8 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 		border = 0;
 	}
 
-	// Grow the center to fit the widest notification instead of shrinking the
-	// notification to a configured center-width that is too small.
+	// The center follows the widest notification toast. Padding and border
+	// then grow the panel around that content.
 	int content_width = 0;
 	struct mako_notification *notif;
 	wl_list_for_each(notif, &state->notifications, link) {
@@ -869,12 +872,27 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 			}
 		}
 	}
-	int min_panel_width = content_width + style->padding.left +
-		style->padding.right + 2 * border;
-	int wanted_width = style->width > min_panel_width ?
-		style->width : min_panel_width;
+	int wanted_width = style->width;
+	if (config->center_auto_width) {
+		// Auto width ignores center-width and follows the notification toast.
+		// With no notifications, use the global notification width so the
+		// center does not resize as notifications appear and expire.
+		int auto_content_width = content_width;
+		if (auto_content_width < 1) {
+			auto_content_width = global_criteria(config)->style.width;
+		}
+		if (auto_content_width > 0) {
+			wanted_width = auto_content_width + style->padding.left +
+				style->padding.right + 2 * border;
+		}
+	}
 	if (wanted_width < 1) {
 		wanted_width = 1;
+	}
+	if (surface->surface_output != NULL &&
+			surface->surface_output->width > 0 &&
+			wanted_width > surface->surface_output->width) {
+		wanted_width = surface->surface_output->width;
 	}
 
 	int panel_width = surface->configured ? surface->width : wanted_width;
@@ -1045,6 +1063,7 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 		button_style.colors.action_button_hover_border :
 		button_style.colors.action_button_border;
 
+	cairo_new_path(cairo);
 	set_rounded_rectangle(cairo, button_x, button_y, button_width,
 		button_height, scale, button_style.action_button_radius,
 		button_style.action_button_radius, button_style.action_button_radius,
@@ -1088,17 +1107,22 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 		inner_width * scale, clip_height * scale);
 	cairo_clip(cairo);
 
+	int item_spacing = 10;
+	bool first_row = true;
 	wl_list_for_each(notif, &state->notifications, link) {
 		clear_rendered_hotspots(notif);
 		if (!center_shows_notification(state, notif)) {
 			continue;
 		}
-		int draw_y = row_y + notif->style.margin.top -
-			surface->scroll_offset;
+		if (!first_row) {
+			row_y += item_spacing;
+		}
+		int draw_y = row_y - surface->scroll_offset;
 		int height = render_center_row(cairo, surface, notif, draw_y,
 			x0, inner_width, scale);
 		clip_rendered_hotspots(notif, row_y, viewport_bottom);
-		row_y += notif->style.margin.top + height + notif->style.margin.bottom;
+		row_y += height;
+		first_row = false;
 	}
 
 	if (config->center_show_history) {
@@ -1108,13 +1132,15 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 				clear_notification_hover(notif);
 				continue;
 			}
-			int draw_y = row_y + notif->style.margin.top -
-				surface->scroll_offset;
+			if (!first_row) {
+				row_y += item_spacing;
+			}
+			int draw_y = row_y - surface->scroll_offset;
 			int height = render_center_row(cairo, surface, notif, draw_y,
 				x0, inner_width, scale);
 			clip_rendered_hotspots(notif, row_y, viewport_bottom);
-			row_y += notif->style.margin.top + height +
-				notif->style.margin.bottom;
+			row_y += height;
+			first_row = false;
 		}
 	}
 
@@ -1129,6 +1155,6 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 		surface->scroll_offset = max_offset;
 	}
 
-	*rendered_width = surface->configured ? surface->width : style->width;
+	*rendered_width = wanted_width;
 	*rendered_height = surface->configured ? surface->height : style->height;
 }

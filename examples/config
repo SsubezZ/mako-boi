@@ -71,6 +71,7 @@ exclusive-zone=0
 center=0
 center-fit-height=0
 center-full-height=0
+center-auto-width=0
 center-show-history=1
 center-label=Notifications
 center-dismiss-label=Dismiss

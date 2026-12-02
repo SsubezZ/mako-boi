@@ -10,12 +10,13 @@ _arguments \
     '--center[Open the notification center at startup.]:enabled:(0 1)' \
     '--center-fit-height[Fit the center to the available height, ignoring center-height.]:enabled:(0 1)' \
     '--center-full-height[Alias for center-fit-height.]:enabled:(0 1)' \
+    '--center-auto-width[Size the center to notification content.]:enabled:(0 1)' \
     '--center-show-history[Show timed-out notifications in the center.]:enabled:(0 1)' \
     '--center-label[Text shown in the center header.]:label:' \
     '--center-dismiss-label[Label of the center dismiss button.]:label:' \
     '--center-header-spacing[Space below the center header in px.]:spacing:' \
     '--center-scroll-step[Center scroll step in px.]:step:' \
-    '--center-width[Center width in px.]:width:' \
+    '--center-width[Center width.]:width:' \
     '--center-height[Center height in px.]:height:' \
     '--center-anchor[Position of the center on output.]:position:(top-right bottom-right bottom-center bottom-left top-left top-center center-right center-left center)' \
     '--center-layer[Layer for the center.]:layer:(background bottom top overlay)' \

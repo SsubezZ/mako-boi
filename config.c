@@ -84,6 +84,7 @@ void init_default_config(struct mako_config *config) {
 	config->center = false;
 	config->center_fit_height = false;
 	config->center_full_height = false;
+	config->center_auto_width = false;
 	config->center_show_history = true;
 	config->center_label = strdup("Notifications");
 	config->center_dismiss_label = strdup("Dismiss");
@@ -731,6 +732,8 @@ static bool apply_config_option(struct mako_config *config, const char *name,
 		return parse_boolean(value, &config->center_fit_height);
 	} else if (strcmp(name, "center-full-height") == 0) {
 		return parse_boolean(value, &config->center_full_height);
+	} else if (strcmp(name, "center-auto-width") == 0) {
+		return parse_boolean(value, &config->center_auto_width);
 	} else if (strcmp(name, "center-show-history") == 0) {
 		return parse_boolean(value, &config->center_show_history);
 	} else if (strcmp(name, "center-label") == 0) {
@@ -752,6 +755,17 @@ static bool apply_config_option(struct mako_config *config, const char *name,
 				value);
 			free(mapped);
 			return ok;
+		}
+		if (strcmp(rest, "padding") == 0) {
+			// Center padding is independent of the border radius. Parse both
+			// directly so apply_style_option() cannot clamp one to the other.
+			return config->center_style.spec.padding =
+				parse_directional(value, &config->center_style.padding);
+		}
+		if (strcmp(rest, "border-radius") == 0) {
+			return config->center_style.spec.border_radius =
+				parse_directional(value,
+					&config->center_style.border_radius);
 		}
 		return apply_style_option(&config->center_style, rest, value);
 	} else if (strcmp(name, "sort") == 0) {
@@ -1188,6 +1202,7 @@ int parse_config_arguments(struct mako_config *config, int argc, char **argv) {
 		{"center", required_argument, 0, 0},
 		{"center-fit-height", required_argument, 0, 0},
 		{"center-full-height", required_argument, 0, 0},
+		{"center-auto-width", required_argument, 0, 0},
 		{"center-show-history", required_argument, 0, 0},
 		{"center-label", required_argument, 0, 0},
 		{"center-dismiss-label", required_argument, 0, 0},

@@ -144,6 +144,7 @@ struct mako_config {
 	bool center; // Open the center at startup
 	bool center_fit_height;
 	bool center_full_height;
+	bool center_auto_width;
 	bool center_show_history;
 	char *center_label;
 	char *center_dismiss_label;

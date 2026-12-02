@@ -11,12 +11,13 @@ complete -c mako -s c -l config -d 'Path to config file' -r
 complete -c mako -l center -d 'Open the notification center at startup' -xa '1 0'
 complete -c mako -l center-fit-height -d 'Fit the center to the available height' -xa '1 0'
 complete -c mako -l center-full-height -d 'Alias for center-fit-height' -xa '1 0'
+complete -c mako -l center-auto-width -d 'Size the center to notification content' -xa '1 0'
 complete -c mako -l center-show-history -d 'Show timed-out notifications in the center' -xa '1 0'
 complete -c mako -l center-label -d 'Center header label' -x
 complete -c mako -l center-dismiss-label -d 'Center dismiss button label' -x
 complete -c mako -l center-header-spacing -d 'Space below the center header in px' -x
 complete -c mako -l center-scroll-step -d 'Center scroll step in px' -x
-complete -c mako -l center-width -d 'Center width in px' -x
+complete -c mako -l center-width -d 'Center width' -x
 complete -c mako -l center-height -d 'Center height in px' -x
 complete -c mako -l center-anchor -d 'Center position on output' -x
 complete -c mako -l center-layer -d 'Center layer' -x
