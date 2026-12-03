@@ -215,8 +215,9 @@ void close_notification(struct mako_notification *notif,
 		if (clear_archived) {
 			clear_history(state);
 		}
-		maybe_close_empty_center(state, dismissed);
 		trim_memory();
+		emit_notifications_changed(state);
+		maybe_close_empty_center(state, dismissed);
 		return;
 	}
 
@@ -473,6 +474,99 @@ size_t format_text(const char *format, char *buf, mako_format_func_t format_func
 		trim_space(buf, buf);
 	}
 	return len;
+}
+
+static bool append_text(char **buf, size_t *cap, size_t *len,
+		const char *text, size_t text_len) {
+	if (*len + text_len + 1 > *cap) {
+		size_t new_cap = *cap > 0 ? *cap : 128;
+		while (new_cap < *len + text_len + 1) {
+			new_cap *= 2;
+		}
+		char *new_buf = realloc(*buf, new_cap);
+		if (new_buf == NULL) {
+			return false;
+		}
+		*buf = new_buf;
+		*cap = new_cap;
+	}
+
+	if (text != NULL && text_len > 0) {
+		memcpy(*buf + *len, text, text_len);
+	}
+	*len += text_len;
+	(*buf)[*len] = '\0';
+	return true;
+}
+
+// Single-pass variant of format_text() that owns and returns its buffer. This
+// avoids formatting the whole string twice just to measure it.
+char *format_text_alloc(const char *format, mako_format_func_t format_func,
+		void *data) {
+	size_t cap = 0, len = 0;
+	char *buf = NULL;
+
+	const char *last = format;
+	while (1) {
+		const char *current = strchr(last, '%');
+		size_t chunk_len = current != NULL && current[1] != '\0' ?
+			(size_t)(current - last) : strlen(last);
+
+		if (!append_text(&buf, &cap, &len, last, chunk_len)) {
+			free(buf);
+			return NULL;
+		}
+
+		if (current == NULL || current[1] == '\0') {
+			break;
+		}
+
+		char *value = NULL;
+		bool markup = false;
+
+		if (current[1] == '%') {
+			value = strdup("%");
+		} else {
+			value = format_func(current[1], &markup, data);
+		}
+		if (value == NULL) {
+			value = strdup("");
+		}
+		if (value == NULL) {
+			free(buf);
+			return NULL;
+		}
+
+		bool escape = !markup ||
+			!pango_parse_markup(value, -1, 0, NULL, NULL, NULL, NULL);
+		if (escape) {
+			size_t value_len = escape_markup(value, NULL);
+			if (!append_text(&buf, &cap, &len, NULL, value_len)) {
+				free(value);
+				free(buf);
+				return NULL;
+			}
+			escape_markup(value, buf + len - value_len);
+		} else {
+			size_t value_len = strlen(value);
+			if (!append_text(&buf, &cap, &len, value, value_len)) {
+				free(value);
+				free(buf);
+				return NULL;
+			}
+		}
+		free(value);
+
+		last = current + 2;
+	}
+
+	if (buf == NULL) {
+		buf = strdup("");
+	}
+	if (buf != NULL) {
+		trim_space(buf, buf);
+	}
+	return buf;
 }
 
 static const struct mako_binding *get_button_binding(struct mako_style *style,

@@ -1,6 +1,7 @@
 #include <cairo/cairo.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
@@ -67,8 +68,10 @@ static struct pool_buffer *create_buffer(struct wl_shm *shm,
 	const cairo_format_t cairo_fmt = CAIRO_FORMAT_ARGB32;
 
 	uint32_t stride = cairo_format_stride_for_width(cairo_fmt, width);
-	size_t size = stride * height;
+	size_t size = (size_t)stride * (size_t)height;
 
+	// A zero-sized buffer is valid while measuring a brand-new surface: it is
+	// used for layout only and never attached to the Wayland surface.
 	void *data = NULL;
 	if (size > 0) {
 		int fd = create_shm_file(size);
@@ -83,12 +86,24 @@ static struct pool_buffer *create_buffer(struct wl_shm *shm,
 		}
 
 		struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
+		if (pool == NULL) {
+			fprintf(stderr, "failed to create SHM pool\n");
+			munmap(data, size);
+			close(fd);
+			return NULL;
+		}
+
 		buf->buffer =
 			wl_shm_pool_create_buffer(pool, 0, width, height, stride, wl_fmt);
-		wl_buffer_add_listener(buf->buffer, &buffer_listener, buf);
 		wl_shm_pool_destroy(pool);
-
 		close(fd);
+
+		if (buf->buffer == NULL) {
+			fprintf(stderr, "failed to create SHM buffer\n");
+			munmap(data, size);
+			return NULL;
+		}
+		wl_buffer_add_listener(buf->buffer, &buffer_listener, buf);
 	}
 
 	buf->data = data;

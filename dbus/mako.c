@@ -334,7 +334,7 @@ static void reapply_config(struct mako_state *state) {
 			continue;
 		}
 		group_notifications(state, notif_criteria);
-		free(notif_criteria);
+		destroy_criteria(notif_criteria);
 	}
 
 	wl_list_for_each(notif, &state->history, link) {

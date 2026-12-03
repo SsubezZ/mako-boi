@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <string.h>
 #include <cairo/cairo.h>
 #include <pango/pangocairo.h>
 
@@ -32,6 +33,37 @@ static void set_layout_size(PangoLayout *layout, int width, int height,
 	pango_layout_set_height(layout, height * scale * PANGO_SCALE);
 }
 
+// Parsing a font description string is relatively expensive and nearly every
+// notification shares the same font. Cache the most recently used one and
+// return a borrowed reference; Pango copies it into each layout.
+static char *cached_font = NULL;
+static PangoFontDescription *cached_font_desc = NULL;
+
+static PangoFontDescription *get_font_description(const char *font) {
+	if (cached_font != NULL && strcmp(cached_font, font) == 0) {
+		return cached_font_desc;
+	}
+
+	PangoFontDescription *desc = pango_font_description_from_string(font);
+	if (desc == NULL) {
+		return NULL;
+	}
+
+	char *copy = strdup(font);
+	if (copy == NULL) {
+		pango_font_description_free(desc);
+		return NULL;
+	}
+
+	free(cached_font);
+	if (cached_font_desc != NULL) {
+		pango_font_description_free(cached_font_desc);
+	}
+	cached_font = copy;
+	cached_font_desc = desc;
+	return desc;
+}
+
 static PangoLayout *create_action_layout(cairo_t *cairo,
 		struct mako_style *style, int width, int scale, PangoAlignment alignment,
 		const char *text) {
@@ -41,10 +73,10 @@ static PangoLayout *create_action_layout(cairo_t *cairo,
 	pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
 	pango_layout_set_width(layout, width * scale * PANGO_SCALE);
 
-	PangoFontDescription *desc =
-		pango_font_description_from_string(style->font);
-	pango_layout_set_font_description(layout, desc);
-	pango_font_description_free(desc);
+	PangoFontDescription *desc = get_font_description(style->font);
+	if (desc != NULL) {
+		pango_layout_set_font_description(layout, desc);
+	}
 
 	PangoAttrList *attrs = pango_attr_list_new();
 	pango_attr_list_insert(attrs, pango_attr_scale_new(scale));
@@ -303,10 +335,10 @@ static int render_notification(cairo_t *cairo, struct mako_state *state, struct 
 	pango_layout_set_alignment(layout, style->text_alignment);
 	pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
 	pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
-	PangoFontDescription *desc =
-		pango_font_description_from_string(style->font);
-	pango_layout_set_font_description(layout, desc);
-	pango_font_description_free(desc);
+	PangoFontDescription *desc = get_font_description(style->font);
+	if (desc != NULL) {
+		pango_layout_set_font_description(layout, desc);
+	}
 
 	PangoAttrList *attrs = NULL;
 	GError *error = NULL;
@@ -380,22 +412,17 @@ static int render_notification(cairo_t *cairo, struct mako_state *state, struct 
 	set_source_u32(cairo, style->colors.background);
 	cairo_fill_preserve(cairo);
 
-	// Keep a copy of the path so the border can be drawn on top later.
-	cairo_path_t *border_path = cairo_copy_path(cairo);
-
-	// Render border, using the SOURCE operator to clip away the background
-	// and progress beneath. This is the only way to make the background appear
-	// to line up with the inside of a rounded border, while not revealing any
-	// of the background when using a translucent border color.
+	// Render the border on the path preserved by cairo_fill_preserve(), using
+	// the SOURCE operator to clip away the background and progress beneath.
+	// This is the only way to make the background appear to line up with the
+	// inside of a rounded border, while not revealing any of the background
+	// when using a translucent border color.
 	cairo_save(cairo);
-	cairo_append_path(cairo, border_path);
 	set_source_u32(cairo, style->colors.border);
 	cairo_set_operator(cairo, CAIRO_OPERATOR_SOURCE);
 	cairo_set_line_width(cairo, style->border_size * scale);
 	cairo_stroke(cairo);
 	cairo_restore(cairo);
-
-	cairo_path_destroy(border_path);
 
 	if (icon != NULL) {
 		// Render icon
@@ -656,15 +683,12 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 			continue;
 		}
 
-		size_t text_len =
-			format_text(style->format, NULL, format_notif_text, notif);
-
-		char *text = malloc(text_len + 1);
+		char *text = format_text_alloc(style->format, format_notif_text,
+			notif);
 		if (text == NULL) {
 			fprintf(stderr, "Unable to allocate memory to render notification\n");
 			break;
 		}
-		format_text(style->format, text, format_notif_text, notif);
 
 		if (style->margin.top > pending_bottom_margin) {
 			total_height += style->margin.top;
@@ -787,13 +811,10 @@ static int render_center_row(cairo_t *cairo, struct mako_surface *surface,
 		style.width = 1;
 	}
 
-	size_t text_len =
-		format_text(style.format, NULL, format_notif_text, notif);
-	char *text = malloc(text_len + 1);
+	char *text = format_text_alloc(style.format, format_notif_text, notif);
 	if (text == NULL) {
 		return 0;
 	}
-	format_text(style.format, text, format_notif_text, notif);
 
 	struct mako_icon *icon = (style.icons) ? notif->icon : NULL;
 

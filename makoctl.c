@@ -127,8 +127,6 @@ static int run_dismiss(sd_bus *bus, int argc, char *argv[]) {
 		return -EINVAL;
 	}
 
-	char types[6] = "a{sv}";
-
 	sd_bus_message *msg = NULL;
 	int ret = new_method_call(bus, &msg, "DismissNotifications");
 	if (ret < 0) {
@@ -168,8 +166,6 @@ static int run_dismiss(sd_bus *bus, int argc, char *argv[]) {
 	ret = call(bus, msg, NULL);
 	sd_bus_message_unref(msg);
 	return ret;
-
-	return call_method(bus, "DismissNotifications", NULL, types, &msg);
 }
 
 static int run_invoke(sd_bus *bus, int argc, char *argv[]) {
@@ -230,11 +226,15 @@ static int read_actions(sd_bus_message *msg, char ***out) {
 
 		// Need space for key, title and NULL terminator
 		if (actions_len + 3 > actions_cap) {
-			actions_cap *= 2;
-			if (actions_cap == 0) {
-				actions_cap = 32;
+			size_t new_cap = actions_cap == 0 ? 32 : actions_cap * 2;
+			char **new_actions = realloc(actions,
+				new_cap * sizeof(char *));
+			if (new_actions == NULL) {
+				fprintf(stderr, "allocation failed\n");
+				return -ENOMEM;
 			}
-			actions = realloc(actions, actions_cap * sizeof(char *));
+			actions = new_actions;
+			actions_cap = new_cap;
 		}
 
 		actions[actions_len] = strdup(key);
@@ -551,15 +551,27 @@ static int run_list(sd_bus *bus, int argc, char *argv[]) {
 
 static int exec_menu(char *argv[], FILE **in, FILE **out, pid_t *pid_ptr) {
 	int in_pipe[2], out_pipe[2];
-	if (pipe(in_pipe) != 0 || pipe(out_pipe) != 0) {
+	if (pipe(in_pipe) != 0) {
 		perror("pipe() failed");
 		return -errno;
+	}
+	if (pipe(out_pipe) != 0) {
+		int err = errno;
+		perror("pipe() failed");
+		close(in_pipe[0]);
+		close(in_pipe[1]);
+		return -err;
 	}
 
 	pid_t pid = fork();
 	if (pid < 0) {
+		int err = errno;
 		perror("fork() failed");
-		return -errno;
+		close(in_pipe[0]);
+		close(in_pipe[1]);
+		close(out_pipe[0]);
+		close(out_pipe[1]);
+		return -err;
 	} else if (pid == 0) {
 		if (dup2(in_pipe[0], STDIN_FILENO) < 0 ||
 				dup2(out_pipe[1], STDOUT_FILENO) < 0) {
@@ -582,6 +594,22 @@ static int exec_menu(char *argv[], FILE **in, FILE **out, pid_t *pid_ptr) {
 
 	*in = fdopen(in_pipe[1], "w");
 	*out = fdopen(out_pipe[0], "r");
+	if (*in == NULL || *out == NULL) {
+		int err = errno;
+		if (*in != NULL) {
+			fclose(*in);
+		} else {
+			close(in_pipe[1]);
+		}
+		if (*out != NULL) {
+			fclose(*out);
+		} else {
+			close(out_pipe[0]);
+		}
+		waitpid(pid, NULL, 0);
+		return -err;
+	}
+
 	*pid_ptr = pid;
 	return 0;
 }
@@ -716,9 +744,12 @@ static int run_menu(sd_bus *bus, int argc, char *argv[]) {
 
 	pid_t menu_pid = 0;
 	FILE *in = NULL, *out = NULL;
+	char *selected_title = NULL;
+	char *selected_key = NULL;
+	size_t size = 0;
 	ret = exec_menu(menu_argv, &in, &out, &menu_pid);
 	if (ret < 0) {
-		return ret;
+		goto out;
 	}
 
 	for (size_t i = 0; actions[i] != NULL; i += 2) {
@@ -726,21 +757,22 @@ static int run_menu(sd_bus *bus, int argc, char *argv[]) {
 		fprintf(in, "%s\n", title);
 	}
 	fclose(in);
+	in = NULL;
 
-	char *selected_title = NULL;
-	size_t size = 0;
 	errno = 0;
 	ssize_t n_read = getline(&selected_title, &size, out);
 	if (n_read < 0) {
 		if (feof(out)) {
 			fprintf(stderr, "No action selected\n");
-			return -ECANCELED;
+			ret = -ECANCELED;
 		} else {
 			perror("getline() failed");
-			return -errno;
+			ret = -errno;
 		}
+		goto out;
 	}
 	fclose(out);
+	out = NULL;
 
 	if (n_read > 0 && selected_title[n_read - 1] == '\n') {
 		selected_title[n_read - 1] = '\0';
@@ -749,8 +781,11 @@ static int run_menu(sd_bus *bus, int argc, char *argv[]) {
 	int stat = 0;
 	if (waitpid(menu_pid, &stat, 0) < 0) {
 		perror("waitpid() failed");
-		return -errno;
-	} else if (stat != 0) {
+		ret = -errno;
+		goto out;
+	}
+	menu_pid = 0;
+	if (stat != 0) {
 		if (WIFEXITED(stat)) {
 			fprintf(stderr, "Menu failed with exit code %d\n", WEXITSTATUS(stat));
 		} else if (WIFSIGNALED(stat)) {
@@ -758,10 +793,10 @@ static int run_menu(sd_bus *bus, int argc, char *argv[]) {
 		} else {
 			abort(); // unreachable
 		}
-		return -ECANCELED;
+		ret = -ECANCELED;
+		goto out;
 	}
 
-	char *selected_key = NULL;
 	for (size_t i = 0; actions[i] != NULL; i += 2) {
 		const char *key = actions[i], *title = actions[i + 1];
 		if (strcmp(title, selected_title) == 0) {
@@ -771,14 +806,25 @@ static int run_menu(sd_bus *bus, int argc, char *argv[]) {
 	}
 	if (selected_title != NULL && selected_key == NULL) {
 		fprintf(stderr, "Action not found\n");
-		return -ENOENT;
+		ret = -ENOENT;
+		goto out;
 	}
 
-	free(selected_title);
-	free_strv(actions);
-
 	ret = call_method(bus, "InvokeAction", NULL, "us", id, selected_key);
+
+out:
+	if (in != NULL) {
+		fclose(in);
+	}
+	if (out != NULL) {
+		fclose(out);
+	}
+	if (menu_pid > 0) {
+		waitpid(menu_pid, NULL, 0);
+	}
+	free(selected_title);
 	free(selected_key);
+	free_strv(actions);
 	return ret;
 }
 
@@ -792,8 +838,20 @@ static int find_mode(char **modes, int modes_len, const char *mode) {
 }
 
 static char **add_mode(char **modes, int *modes_len, const char *mode) {
-	modes = realloc(modes, (*modes_len + 2) * sizeof(modes[0]));
-	modes[*modes_len] = strdup(mode);
+	char **new_modes = realloc(modes, (*modes_len + 2) * sizeof(modes[0]));
+	if (new_modes == NULL) {
+		fprintf(stderr, "allocation failed\n");
+		return modes;
+	}
+	modes = new_modes;
+
+	char *copy = strdup(mode);
+	if (copy == NULL) {
+		fprintf(stderr, "allocation failed\n");
+		return modes;
+	}
+
+	modes[*modes_len] = copy;
 	modes[*modes_len + 1] = NULL;
 	(*modes_len)++;
 	return modes;
@@ -870,7 +928,14 @@ static int run_mode(sd_bus *bus, int argc, char *argv[]) {
 			free(modes[i]);
 		}
 		modes_len = argc - optind;
-		modes = realloc(modes, (modes_len + 1) * sizeof(modes[0]));
+		char **new_modes = realloc(modes,
+			(modes_len + 1) * sizeof(modes[0]));
+		if (new_modes == NULL) {
+			fprintf(stderr, "allocation failed\n");
+			free(modes);
+			return -ENOMEM;
+		}
+		modes = new_modes;
 		for (int i = 0; i < modes_len; i++) {
 			modes[i] = strdup(argv[optind + i]);
 		}

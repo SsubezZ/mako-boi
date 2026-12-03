@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -270,7 +271,8 @@ static int handle_notify(sd_bus_message *msg, void *data,
 				return ret;
 			}
 
-			struct mako_image_data *image_data = calloc(1, sizeof(struct mako_image_data));
+			struct mako_image_data *image_data =
+				calloc(1, sizeof(struct mako_image_data));
 			if (image_data == NULL) {
 				return -1;
 			}
@@ -284,57 +286,106 @@ static int handle_notify(sd_bus_message *msg, void *data,
 				return ret;
 			}
 
-			// Calculate the expected useful data length without padding in last row
-			// len = size before last row + size of last row
-			//     = (height - 1) * rowstride + width * ceil(channels * bits_pre_sample / 8.0)
-			size_t image_len = (image_data->height - 1) * image_data->rowstride +
-				image_data->width * ((image_data->channels *
-				image_data->bits_per_sample + 7) / 8);
-			uint8_t *data = calloc(image_len, sizeof(uint8_t));
-			if (data == NULL) {
-				free(image_data);
-				return -1;
+			// The hint is attacker-controlled and feeds both our allocation
+			// and gdk-pixbuf, so validate every field and all arithmetic.
+			bool valid = image_data->width > 0 &&
+				image_data->height > 0 &&
+				image_data->bits_per_sample == 8 &&
+				(image_data->channels == 3 ||
+					image_data->channels == 4) &&
+				image_data->channels ==
+					(image_data->has_alpha ? 4 : 3);
+			size_t image_len = 0;
+			if (valid) {
+				size_t bytes_per_pixel =
+					(size_t)image_data->channels;
+				if ((size_t)image_data->width >
+						SIZE_MAX / bytes_per_pixel) {
+					valid = false;
+				} else {
+					size_t row_bytes =
+						(size_t)image_data->width *
+						bytes_per_pixel;
+					if (image_data->rowstride < 0 ||
+							(size_t)image_data->rowstride <
+								row_bytes ||
+							(size_t)(image_data->height - 1) >
+								(SIZE_MAX - row_bytes) /
+								(size_t)image_data->rowstride) {
+						valid = false;
+					} else {
+						// Expected useful data length without the
+						// padding bytes in the last row.
+						image_len =
+							(size_t)(image_data->height - 1) *
+								(size_t)image_data->rowstride +
+							row_bytes;
+					}
+				}
 			}
 
-			ret = sd_bus_message_enter_container(msg, 'a', "y");
-			if (ret < 0) {
-				free(data);
+			if (!valid) {
+				fprintf(stderr, "Ignoring invalid image-data hint\n");
+				// Consume the array and leave the struct and variant in
+				// place so the rest of the message remains balanced.
+				ret = sd_bus_message_skip(msg, "ay");
+				if (ret >= 0) {
+					ret = sd_bus_message_exit_container(msg);
+				}
+				if (ret >= 0) {
+					ret = sd_bus_message_exit_container(msg);
+				}
 				free(image_data);
-				return ret;
-			}
+				if (ret < 0) {
+					return ret;
+				}
+			} else {
+				uint8_t *data = calloc(image_len, sizeof(uint8_t));
+				if (data == NULL) {
+					free(image_data);
+					return -1;
+				}
 
-			// Ignore the extra padding bytes in the last row if exist
-			for (size_t index = 0; index < image_len; index++) {
-				uint8_t tmp;
-				ret = sd_bus_message_read(msg, "y", &tmp);
-				if (ret < 0){
+				ret = sd_bus_message_enter_container(msg, 'a', "y");
+				if (ret < 0) {
 					free(data);
 					free(image_data);
 					return ret;
 				}
-				data[index] = tmp;
-			}
 
-			image_data->data = data;
-			if (notif->image_data != NULL) {
-				free(notif->image_data->data);
-				free(notif->image_data);
-			}
-			notif->image_data = image_data;
+				// Ignore the extra padding bytes in the last row if present.
+				for (size_t index = 0; index < image_len; index++) {
+					uint8_t tmp;
+					ret = sd_bus_message_read(msg, "y", &tmp);
+					if (ret < 0){
+						free(data);
+						free(image_data);
+						return ret;
+					}
+					data[index] = tmp;
+				}
 
-			ret = sd_bus_message_exit_container(msg);
-			if (ret < 0) {
-				return ret;
-			}
+				image_data->data = data;
+				if (notif->image_data != NULL) {
+					free(notif->image_data->data);
+					free(notif->image_data);
+				}
+				notif->image_data = image_data;
 
-			ret = sd_bus_message_exit_container(msg);
-			if (ret < 0) {
-				return ret;
-			}
+				ret = sd_bus_message_exit_container(msg);
+				if (ret < 0) {
+					return ret;
+				}
 
-			ret = sd_bus_message_exit_container(msg);
-			if (ret < 0) {
-				return ret;
+				ret = sd_bus_message_exit_container(msg);
+				if (ret < 0) {
+					return ret;
+				}
+
+				ret = sd_bus_message_exit_container(msg);
+				if (ret < 0) {
+					return ret;
+				}
 			}
 		} else {
 			ret = sd_bus_message_skip(msg, "v");

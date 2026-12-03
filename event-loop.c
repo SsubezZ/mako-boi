@@ -56,6 +56,11 @@ bool init_event_loop(struct mako_event_loop *loop, sd_bus *bus,
 		.fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC),
 		.events = POLLIN,
 	};
+	if (loop->fds[MAKO_EVENT_TIMER].fd == -1) {
+		fprintf(stderr, "timerfd_create: %s\n", strerror(errno));
+		close(loop->sfd);
+		return false;
+	}
 
 	loop->bus = bus;
 	loop->display = display;
@@ -223,7 +228,6 @@ int run_event_loop(struct mako_event_loop *loop) {
 		// We need to flush these.
 		do {
 			ret = wl_display_dispatch_pending(loop->display);
-			wl_display_flush(loop->display);
 		} while (ret > 0);
 
 		if (ret < 0) {
@@ -231,8 +235,36 @@ int run_event_loop(struct mako_event_loop *loop) {
 			break;
 		}
 
-		// Same for D-Bus.
-		sd_bus_flush(loop->bus);
+		// If the socket is full, wait for POLLOUT instead of silently
+		// stalling until unrelated inbound traffic arrives.
+		int wayland_ret = wl_display_flush(loop->display);
+		bool wayland_pending = wayland_ret < 0 && errno == EAGAIN;
+		if (wayland_ret < 0 && !wayland_pending) {
+			fprintf(stderr, "failed to flush Wayland events: %s\n",
+				strerror(errno));
+			ret = -1;
+			break;
+		}
+		loop->fds[MAKO_EVENT_WAYLAND].events =
+			POLLIN | (wayland_pending ? POLLOUT : 0);
+
+		// Same for D-Bus. Ask sd-bus which events it needs so a full
+		// outgoing queue is retried via POLLOUT.
+		ret = sd_bus_flush(loop->bus);
+		if (ret < 0 && ret != -EAGAIN) {
+			fprintf(stderr, "failed to flush D-Bus: %s\n",
+				strerror(-ret));
+			break;
+		}
+		int dbus_events = sd_bus_get_events(loop->bus);
+		if (dbus_events < 0) {
+			fprintf(stderr, "failed to get D-Bus events: %s\n",
+				strerror(-dbus_events));
+			ret = dbus_events;
+			break;
+		}
+		loop->fds[MAKO_EVENT_DBUS].events =
+			(short)(dbus_events | POLLIN);
 
 		ret = poll(loop->fds, MAKO_EVENT_COUNT, -1);
 		if (!loop->running) {
@@ -275,10 +307,11 @@ int run_event_loop(struct mako_event_loop *loop) {
 			}
 		}
 		if (loop->fds[MAKO_EVENT_DBUS].revents & POLLOUT) {
-			ret = sd_bus_flush(loop->bus);
-			if (ret < 0) {
+			int flush_ret = sd_bus_flush(loop->bus);
+			if (flush_ret < 0 && flush_ret != -EAGAIN) {
 				fprintf(stderr, "failed to flush D-Bus: %s\n",
-					strerror(-ret));
+					strerror(-flush_ret));
+				ret = flush_ret;
 				break;
 			}
 		}
@@ -291,9 +324,10 @@ int run_event_loop(struct mako_event_loop *loop) {
 			}
 		}
 		if (loop->fds[MAKO_EVENT_WAYLAND].revents & POLLOUT) {
-			ret = wl_display_flush(loop->display);
-			if (ret < 0) {
-				fprintf(stderr, "failed to flush Wayland events\n");
+			if (wl_display_flush(loop->display) < 0 && errno != EAGAIN) {
+				fprintf(stderr, "failed to flush Wayland events: %s\n",
+					strerror(errno));
+				ret = -1;
 				break;
 			}
 		}

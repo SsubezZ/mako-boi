@@ -151,6 +151,7 @@ static char *resolve_icon(struct mako_notification *notif) {
 
 	while (theme_path) {
 		if (strlen(theme_path) == 0) {
+			theme_path = strtok_r(NULL, ":", &saveptr);
 			continue;
 		}
 
@@ -273,6 +274,11 @@ struct mako_icon *create_icon(struct mako_notification *notif) {
 	int image_height = gdk_pixbuf_get_height(image);
 
 	struct mako_icon *icon = calloc(1, sizeof(struct mako_icon));
+	if (icon == NULL) {
+		fprintf(stderr, "allocation failed\n");
+		g_object_unref(image);
+		return NULL;
+	}
 	icon->scale = fit_to_square(
 			image_width, image_height, notif->style.max_icon_size);
 	icon->width = image_width * icon->scale;
