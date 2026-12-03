@@ -157,6 +157,15 @@ void destroy_notification(struct mako_notification *notif) {
 	free(notif);
 }
 
+static void maybe_close_empty_center(struct mako_state *state, bool dismissed) {
+	if (!dismissed || !state->config.center_close_on_empty ||
+			!state->center_visible ||
+			!wl_list_empty(&state->notifications)) {
+		return;
+	}
+	center_set_visible(state, false);
+}
+
 void close_notification(struct mako_notification *notif,
 		enum mako_notification_close_reason reason,
 		bool add_to_history) {
@@ -206,6 +215,7 @@ void close_notification(struct mako_notification *notif,
 		if (clear_archived) {
 			clear_history(state);
 		}
+		maybe_close_empty_center(state, dismissed);
 		trim_memory();
 		return;
 	}
@@ -236,6 +246,7 @@ void close_notification(struct mako_notification *notif,
 
 	trim_memory();
 	emit_notifications_changed(state);
+	maybe_close_empty_center(state, dismissed);
 }
 
 void remove_history_notification(struct mako_state *state,

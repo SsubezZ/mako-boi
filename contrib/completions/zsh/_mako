@@ -12,8 +12,11 @@ _arguments \
     '--center-full-height[Alias for center-fit-height.]:enabled:(0 1)' \
     '--center-auto-width[Size the center to notification content.]:enabled:(0 1)' \
     '--center-show-history[Show timed-out notifications in the center.]:enabled:(0 1)' \
+    '--center-close-on-empty[Close the center when its last notification is dismissed.]:enabled:(0 1)' \
     '--center-label[Text shown in the center header.]:label:' \
     '--center-dismiss-label[Label of the center dismiss button.]:label:' \
+    '--center-label-margin[Margin around the center header label.]:margin:' \
+    '--center-dismiss-button-margin[Margin around the center dismiss button.]:margin:' \
     '--center-header-spacing[Space below the center header in px.]:spacing:' \
     '--center-item-spacing[Space between center notifications in px.]:spacing:' \
     '--center-scroll-step[Center scroll step in px.]:step:' \

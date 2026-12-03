@@ -80,14 +80,18 @@ void init_default_config(struct mako_config *config) {
 	config->center_style.colors.text = 0xFFFFFFFF;
 	config->center_style.colors.border = 0x4C7899FF;
 	config->center_style.exclusive_zone = 0;
+	config->center_style.layer = ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY;
 
 	config->center = false;
 	config->center_fit_height = false;
 	config->center_full_height = false;
 	config->center_auto_width = false;
 	config->center_show_history = true;
+	config->center_close_on_empty = false;
 	config->center_label = strdup("Notifications");
 	config->center_dismiss_label = strdup("Dismiss");
+	config->center_label_margin = (struct mako_directional){0};
+	config->center_dismiss_button_margin = (struct mako_directional){0};
 	config->center_header_spacing = 8;
 	config->center_item_spacing = 0;
 	config->center_scroll_step = 40;
@@ -188,7 +192,7 @@ void init_default_style(struct mako_style *style) {
 	style->icon_location = MAKO_ICON_LOCATION_LEFT;
 
 	style->output = strdup("");
-	style->layer = ZWLR_LAYER_SHELL_V1_LAYER_TOP;
+	style->layer = ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY;
 	style->max_visible = 5;
 
 	style->anchor =
@@ -737,12 +741,19 @@ static bool apply_config_option(struct mako_config *config, const char *name,
 		return parse_boolean(value, &config->center_auto_width);
 	} else if (strcmp(name, "center-show-history") == 0) {
 		return parse_boolean(value, &config->center_show_history);
+	} else if (strcmp(name, "center-close-on-empty") == 0) {
+		return parse_boolean(value, &config->center_close_on_empty);
 	} else if (strcmp(name, "center-label") == 0) {
 		free(config->center_label);
 		return !!(config->center_label = strdup(value));
 	} else if (strcmp(name, "center-dismiss-label") == 0) {
 		free(config->center_dismiss_label);
 		return !!(config->center_dismiss_label = strdup(value));
+	} else if (strcmp(name, "center-label-margin") == 0) {
+		return parse_directional(value, &config->center_label_margin);
+	} else if (strcmp(name, "center-dismiss-button-margin") == 0) {
+		return parse_directional(value,
+			&config->center_dismiss_button_margin);
 	} else if (strcmp(name, "center-header-spacing") == 0) {
 		return parse_int_ge(value, &config->center_header_spacing, 0);
 	} else if (strcmp(name, "center-item-spacing") == 0) {
@@ -1207,8 +1218,11 @@ int parse_config_arguments(struct mako_config *config, int argc, char **argv) {
 		{"center-full-height", required_argument, 0, 0},
 		{"center-auto-width", required_argument, 0, 0},
 		{"center-show-history", required_argument, 0, 0},
+		{"center-close-on-empty", required_argument, 0, 0},
 		{"center-label", required_argument, 0, 0},
 		{"center-dismiss-label", required_argument, 0, 0},
+		{"center-label-margin", required_argument, 0, 0},
+		{"center-dismiss-button-margin", required_argument, 0, 0},
 		{"center-header-spacing", required_argument, 0, 0},
 		{"center-item-spacing", required_argument, 0, 0},
 		{"center-scroll-step", required_argument, 0, 0},

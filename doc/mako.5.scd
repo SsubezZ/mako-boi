@@ -60,6 +60,12 @@ the _SetCenterVisible_ method and the _CenterVisible_ property.
 
 	Default: 1
 
+*center-close-on-empty*=0|1
+	Close the center when its last active notification is dismissed while the
+	center is open.
+
+	Default: 0
+
 *center-label*=text
 	Text shown at the left of the center header. Pango markup is supported
 	when _center-markup_ is enabled.
@@ -72,6 +78,17 @@ the _SetCenterVisible_ method and the _CenterVisible_ property.
 	enabled.
 
 	Default: Dismiss
+
+*center-label-margin*=_directional_
+	Margin around the center header label. See *DIRECTIONAL VALUES*.
+
+	Default: 0
+
+*center-dismiss-button-margin*=_directional_
+	Margin around the center header dismiss button. Does not affect the
+	button's clickable area. See *DIRECTIONAL VALUES*.
+
+	Default: 0
 
 *center-header-spacing*=px
 	Space between the center header and the notification list.
@@ -131,7 +148,7 @@ with a _center-_ prefix. The most relevant ones are listed below.
 *center-layer*=layer
 	Center layer. Accepts the same values as _layer_.
 
-	Default: top
+	Default: overlay
 
 *center-output*=name
 	Output on which to show the center. If empty, the focused output is used.
@@ -570,7 +587,7 @@ Default when grouped: (%g) <b>%s</b>\\n%b
 	will cause notifications to be displayed above fullscreen windows, though
 	this may also occur at _top_ depending on your compositor.
 
-	Default: top
+	Default: overlay
 
 *anchor*=_position_
 	Show notifications at the specified position on the output. Supported values

@@ -146,8 +146,11 @@ struct mako_config {
 	bool center_full_height;
 	bool center_auto_width;
 	bool center_show_history;
+	bool center_close_on_empty;
 	char *center_label;
 	char *center_dismiss_label;
+	struct mako_directional center_label_margin;
+	struct mako_directional center_dismiss_button_margin;
 	int32_t center_header_spacing;
 	int32_t center_item_spacing;
 	int32_t center_scroll_step;

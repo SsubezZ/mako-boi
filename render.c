@@ -1019,7 +1019,17 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 	pango_layout_set_width(button_layout,
 		button_text_width * scale * PANGO_SCALE);
 
-	int label_width = inner_width - button_width - style->action_button_spacing;
+	struct mako_directional label_margin = config->center_label_margin;
+	struct mako_directional button_margin =
+		config->center_dismiss_button_margin;
+	int button_box_width = button_width + button_margin.left +
+		button_margin.right;
+	int button_box_height = button_height + button_margin.top +
+		button_margin.bottom;
+
+	int label_width = inner_width - button_box_width -
+		style->action_button_spacing - label_margin.left -
+		label_margin.right;
 	if (label_width < 1) {
 		label_width = 1;
 	}
@@ -1030,14 +1040,26 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 	pango_layout_get_pixel_size(label_layout, &label_width_px, &label_height_px);
 	int label_height = label_height_px / scale;
 
-	int header_height = (button_height > label_height ? button_height : label_height) +
-		config->center_header_spacing;
+	int label_box_height = label_height + label_margin.top +
+		label_margin.bottom;
+	int header_content_height = button_box_height > label_box_height ?
+		button_box_height : label_box_height;
+	if (header_content_height < 0) {
+		header_content_height = 0;
+	}
+	int header_height = header_content_height + config->center_header_spacing;
 	int header_x = x0;
 	int header_y = y0;
 
+	int button_x = header_x + inner_width - button_margin.right - button_width;
+	int button_y = header_y + button_margin.top +
+		(header_content_height - button_box_height) / 2;
+	int label_x = header_x + label_margin.left;
+	int label_y = header_y + label_margin.top +
+		(header_content_height - label_box_height) / 2;
+
 	set_source_u32(cairo, style->colors.text);
-	move_to(cairo, header_x,
-		header_y + (button_height - label_height) / 2, scale);
+	move_to(cairo, label_x, label_y, scale);
 	pango_cairo_show_layout(cairo, label_layout);
 	g_object_unref(label_layout);
 
@@ -1051,8 +1073,6 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 		}
 	}
 
-	int button_x = header_x + inner_width - button_width;
-	int button_y = header_y;
 	uint32_t button_background = dismiss_hover ?
 		button_style.colors.action_button_hover_background :
 		button_style.colors.action_button_background;
