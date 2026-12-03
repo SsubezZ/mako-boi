@@ -22,7 +22,6 @@ static int handle_dismiss(sd_bus_message *msg, void *data,
 	uint32_t id = 0;
 	int group = 0;
 	int all = 0;
-	int history = 1; // Keep history be default
 
 	int ret = sd_bus_message_enter_container(msg, 'a', "{sv}");
 	if (ret < 0) {
@@ -47,8 +46,6 @@ static int handle_dismiss(sd_bus_message *msg, void *data,
 			ret = sd_bus_message_read(msg, "v", "u", &id);
 		} else if (strcmp(key, "group") == 0) {
 			ret = sd_bus_message_read(msg, "v", "b", &group);
-		} else if (strcmp(key, "history") == 0) {
-			ret = sd_bus_message_read(msg, "v", "b", &history);
 		} else if (strcmp(key, "all") == 0) {
 			ret = sd_bus_message_read(msg, "v", "b", &all);
 		} else {
@@ -76,11 +73,11 @@ static int handle_dismiss(sd_bus_message *msg, void *data,
 		if (notif->id == id || id == 0) {
 			struct mako_surface *surface = notif->surface;
 			if (group) {
-				close_group_notifications(notif, MAKO_NOTIFICATION_CLOSE_DISMISSED, history);
+				close_group_notifications(notif, MAKO_NOTIFICATION_CLOSE_DISMISSED, false);
 			} else if (all) {
-				close_all_notifications(state, MAKO_NOTIFICATION_CLOSE_DISMISSED, history);
+				close_all_notifications(state, MAKO_NOTIFICATION_CLOSE_DISMISSED, false);
 			} else {
-				close_notification(notif, MAKO_NOTIFICATION_CLOSE_DISMISSED, history);
+				close_notification(notif, MAKO_NOTIFICATION_CLOSE_DISMISSED, false);
 			}
 			set_dirty(surface);
 			break;
@@ -382,6 +379,12 @@ static int handle_reload(sd_bus_message *msg, void *data,
 
 	center_set_visible(state, state->config.center);
 	reapply_config(state);
+
+	// Keep the history buffer in sync with the center. When history is not
+	// shown, archived notifications are no longer part of the center.
+	if (!state->config.center_show_history) {
+		clear_history(state);
+	}
 
 	return sd_bus_reply_method_return(msg, "");
 }

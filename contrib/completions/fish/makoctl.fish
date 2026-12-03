@@ -12,7 +12,7 @@ complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a restore -d 'Re
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a invoke -d 'Invoke an action on the notification (the last one if none is given)' -x
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a menu -d 'Use a program to select one action to be invoked on the notification (the last one if none is given)' -x
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a list -d 'List notifications' -x
-complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a history -d 'List history' -x
+complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a history -d 'List expired notifications' -x
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a center -d 'Show, hide or toggle the notification center' -x
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a dnd -d 'Toggle or query Do Not Disturb mode' -x
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a reload -d 'Reload the configuration file' -x
@@ -21,7 +21,6 @@ complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a help -d 'Show 
 
 complete -c makoctl -n '__fish_seen_subcommand_from dismiss' -s a -l all -d "Dismiss all notifications" -x
 complete -c makoctl -n '__fish_seen_subcommand_from dismiss' -s g -l group -d "Dismiss all the notifications in the last notification's group" -x
-complete -c makoctl -n '__fish_seen_subcommand_from dismiss' -s h -l no-history -d "Dismiss without adding to history" -x
 complete -c makoctl -n '__fish_seen_subcommand_from dismiss' -s n -d "Dismiss the notification with the given id" -x
 complete -c makoctl -n '__fish_seen_subcommand_from invoke' -s n -d "Invoke an action on the notification with the given id" -x
 complete -c makoctl -n '__fish_seen_subcommand_from menu' -s n -d "Use a program to select one action on the notification with the given id" -x

@@ -84,7 +84,6 @@ static int run_dismiss(sd_bus *bus, int argc, char *argv[]) {
 	uint32_t id = 0;
 	bool group = false;
 	bool all = false;
-	bool no_history = false;
 	while (true) {
 		const struct option options[] = {
 			{ "all", no_argument, 0, 'a' },
@@ -112,7 +111,8 @@ static int run_dismiss(sd_bus *bus, int argc, char *argv[]) {
 			}
 			break;
 		case 'h':;
-			no_history = true;
+			// Kept for backwards compatibility. Dismissed notifications are
+			// never added to history.
 			break;
 		default:
 			return -EINVAL;
@@ -150,8 +150,7 @@ static int run_dismiss(sd_bus *bus, int argc, char *argv[]) {
 		return ret;
 	}
 
-	int history = !no_history;
-	ret = sd_bus_message_append(msg, "{sv}", "history", "b", (int)history);
+	ret = sd_bus_message_append(msg, "{sv}", "history", "b", 0);
 	if (ret < 0) {
 		return ret;
 	}
@@ -1067,7 +1066,6 @@ static const char usage[] =
 	"          [-a|--all]             Dismiss all notifications\n"
 	"          [-g|--group]           Dismiss all the notifications\n"
 	"                                 in the last notification's group\n"
-	"          [-h|--no-history]      Dismiss w/o adding to history\n"
 	"  restore                        Restore the most recently expired\n"
 	"                                 notification from the history buffer\n"
 	"  invoke [-n id] [action]        Invoke an action on the notification\n"
@@ -1078,7 +1076,7 @@ static const char usage[] =
 	"                                 with the given id, or the last\n"
 	"                                 notification if none is given\n"
 	"  list [-j]                      List notifications\n"
-	"  history [-j]                   List history\n"
+	"  history [-j]                   List expired notifications\n"
 	"  center [show|hide|toggle]      Show, hide or toggle the notification center\n"
 	"  dnd [on|off|toggle|status]     Toggle or query Do Not Disturb mode\n"
 	"  reload                         Reload the configuration file\n"

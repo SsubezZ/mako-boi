@@ -39,8 +39,10 @@ Empty lines and lines that begin with # are ignored.
 
 The notification center is a dedicated surface which lists active
 notifications, followed by timed-out notifications which are still in the
-history buffer. Dismissed notifications are not listed. While the center is
-open, notifications are drawn in it instead of as separate toasts.
+history buffer. Dismissed notifications are removed immediately and are
+never kept in history. When the last active notification is dismissed, the
+history buffer is cleared as well. While the center is open, notifications
+are drawn in it instead of as separate toasts.
 
 The center can be controlled at runtime with *makoctl*(1), or over D-Bus via
 the _SetCenterVisible_ method and the _CenterVisible_ property.
@@ -52,7 +54,9 @@ the _SetCenterVisible_ method and the _CenterVisible_ property.
 
 *center-show-history*=0|1
 	Include timed-out notifications from the history buffer in the center.
-	The number of such notifications is bounded by _max-history_.
+	The number of such notifications is bounded by _max-history_. When
+	disabled, timed-out notifications are discarded instead of being added
+	to the history buffer.
 
 	Default: 1
 
@@ -220,12 +224,12 @@ Supported actions:
 *none*
 	Do nothing.
 
-*dismiss [--no-history]*
-	Dismiss the current notification. If *--no-history* is passed, the notification
-	won't be added to history.
+*dismiss*
+	Dismiss the current notification. Dismissed notifications are always
+	discarded and are never added to history.
 
 *dismiss-all*
-	Dismiss all notifications.
+	Dismiss all notifications. Dismissed notifications are always discarded.
 
 *dismiss-group*
 	Dismiss notifications in the current group.
@@ -505,7 +509,8 @@ Supported actions:
 *history*=0|1
 	If set, mako will save notifications that have reached their timeout
 	into the history buffer instead of immediately deleting them.
-	_max-history_ determines the size of the history buffer.
+	_max-history_ determines the size of the history buffer. Dismissed
+	notifications are always discarded and are never saved in history.
 
 	Default: 1
 

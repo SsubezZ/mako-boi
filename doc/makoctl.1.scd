@@ -15,7 +15,8 @@ Sends IPC commands to the running mako daemon via dbus.
 # COMMANDS
 
 *dismiss* [-a|--all] [-g|--group] [-n <id>]
-	Dismisses a notification.
+	Dismisses a notification. Dismissed notifications are discarded
+	immediately and are not added to the history buffer.
 
 	Options:
 
@@ -24,9 +25,6 @@ Sends IPC commands to the running mako daemon via dbus.
 
 	*-g, --group*
 		Dismiss the first notification group.
-
-	*-h, --no-history*
-		Dismiss the current notification without adding it to history.
 
 	*-n* <id>
 		Dismiss the notification with the given id. Defaults to the first
@@ -76,7 +74,7 @@ Sends IPC commands to the running mako daemon via dbus.
 		Use JSON output.
 
 *history*
-	Retrieve a list of dismissed notifications.
+	Retrieve a list of expired notifications.
 
 	Options:
 

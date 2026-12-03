@@ -8,7 +8,7 @@ makoctl_cmds=(
 	'invoke:Invoke an action on the first notification. If action is not specified, invoke the default action'
 	'menu:Use a program to select one action to be invoked on the notification'
 	'list:Retrieve a list of current notifications'
-	'history:Retrieve a list of dismissed notifications'
+	'history:Retrieve a list of expired notifications'
 	'center:Show, hide or toggle the notification center'
 	'dnd:Toggle or query Do Not Disturb mode'
 	'reload:Reload the configuration file'
@@ -29,7 +29,6 @@ else
 				_arguments -s \
 						   '(-a --all)'{-a,--all}'[Dismiss all notifications]' \
 						   '(-g --group)'{-g,--group}'[Dismiss all the notifications in the last notification'\''s group]' \
-						   '(-h --no-history)'{-h,--no-history}'[Dismiss without adding to history]' \
 						   '-n[Dismiss the notification with the given id]:id:'
 				;;
 			invoke)

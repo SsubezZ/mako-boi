@@ -68,6 +68,7 @@ exclusive-zone=0
 # Notification center. Use `makoctl center [show|hide|toggle]` to open it.
 # While open, active notifications are listed in the center instead of as
 # separate toasts. Expired notifications still in history are also listed.
+# Dismissed notifications are always discarded.
 center=0
 center-fit-height=0
 center-full-height=0

@@ -169,6 +169,19 @@ void close_notification(struct mako_notification *notif,
 		return;
 	}
 
+	bool dismissed = reason == MAKO_NOTIFICATION_CLOSE_DISMISSED ||
+		reason == MAKO_NOTIFICATION_CLOSE_REQUEST;
+	if (dismissed) {
+		// Dismissed notifications are never archived, whether they were
+		// dismissed directly or through an action button.
+		add_to_history = false;
+	} else if (reason == MAKO_NOTIFICATION_CLOSE_EXPIRED &&
+			!state->config.center_show_history) {
+		// Expired notifications are only retained while they can be shown in
+		// the center. Otherwise they are no longer part of the center.
+		add_to_history = false;
+	}
+
 	clear_notification_hover(notif);
 	notify_notification_closed(notif, reason);
 	notif->close_reason = reason;
@@ -182,10 +195,17 @@ void close_notification(struct mako_notification *notif,
 		destroy_criteria(notif_criteria);
 	}
 
+	// Once the last active notification is dismissed, the center is empty.
+	// Don't keep any expired notifications around in that case.
+	bool clear_archived = dismissed && wl_list_empty(&state->notifications);
+
 	if (!notif->style.history ||
 		state->config.max_history <= 0) {
 		center_invalidate_notification(notif);
 		destroy_notification(notif);
+		if (clear_archived) {
+			clear_history(state);
+		}
 		trim_memory();
 		return;
 	}
@@ -208,6 +228,10 @@ void close_notification(struct mako_notification *notif,
 	} else {
 		center_invalidate_notification(notif);
 		destroy_notification(notif);
+	}
+
+	if (clear_archived) {
+		clear_history(state);
 	}
 
 	trim_memory();
@@ -469,7 +493,7 @@ static void try_invoke_action(struct mako_notification *notif,
 			break;
 		}
 	}
-	close_notification(notif, MAKO_NOTIFICATION_CLOSE_DISMISSED, true);
+	close_notification(notif, MAKO_NOTIFICATION_CLOSE_DISMISSED, false);
 }
 
 void notification_execute_binding(struct mako_notification *notif,
@@ -479,16 +503,16 @@ void notification_execute_binding(struct mako_notification *notif,
 	case MAKO_BINDING_NONE:
 		break;
 	case MAKO_BINDING_DISMISS:
-		close_notification(notif, MAKO_NOTIFICATION_CLOSE_DISMISSED, true);
+		close_notification(notif, MAKO_NOTIFICATION_CLOSE_DISMISSED, false);
 		break;
 	case MAKO_BINDING_DISMISS_NO_HISTORY:
 		close_notification(notif, MAKO_NOTIFICATION_CLOSE_DISMISSED, false);
 		break;
 	case MAKO_BINDING_DISMISS_GROUP:
-		close_group_notifications(notif, MAKO_NOTIFICATION_CLOSE_DISMISSED, true);
+		close_group_notifications(notif, MAKO_NOTIFICATION_CLOSE_DISMISSED, false);
 		break;
 	case MAKO_BINDING_DISMISS_ALL:
-		close_all_notifications(notif->state, MAKO_NOTIFICATION_CLOSE_DISMISSED, true);
+		close_all_notifications(notif->state, MAKO_NOTIFICATION_CLOSE_DISMISSED, false);
 		break;
 	case MAKO_BINDING_INVOKE_ACTION:
 		assert(binding->action_name != NULL);
