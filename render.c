@@ -287,7 +287,9 @@ static int render_notification(cairo_t *cairo, struct mako_state *state, struct 
 		(action_count > 0) ? action_spacing + action_height : 0;
 
 	// The progress bar occupies its own row between the text and the actions.
-	bool show_progress = progress > 0;
+	// A progress value of 0 still shows the full-width track, so an empty bar
+	// is visible instead of disappearing entirely.
+	bool show_progress = progress >= 0;
 	int progress_bar_width = 0;
 	int progress_bar_full_width = 0;
 	int progress_bar_height = style->progress_height;

@@ -385,7 +385,8 @@ Supported actions:
 	semi-transparent).
 
 	Progress can be indicated in a notification by setting a hint, "value"
-	to an integer between 0 and 100 inclusive.
+	to an integer between 0 and 100 inclusive. A value of 0 shows only the
+	full-width track, so an empty progress bar remains visible.
 
 	Default: over #5588AAFF
 
