@@ -804,6 +804,15 @@ static int render_center_row(cairo_t *cairo, struct mako_surface *surface,
 	style.margin.right = 0;
 	style.margin.bottom = 0;
 	style.margin.left = 0;
+	if (surface->state->config.center_auto_width) {
+		// The center uses the normal notification width. Fit per-app
+		// notifications to it instead of letting their own width resize the
+		// center. Toasts keep the per-app width.
+		int normal_width = global_criteria(&surface->state->config)->style.width;
+		if (normal_width >= 1) {
+			style.width = normal_width;
+		}
+	}
 	if (style.width > inner_width) {
 		style.width = inner_width;
 	}
@@ -843,12 +852,6 @@ static int render_center_row(cairo_t *cairo, struct mako_surface *surface,
 	return height;
 }
 
-static int center_notification_width(struct mako_notification *notif) {
-	// Center controls spacing; ignore notification margin.
-	int width = notif->style.width;
-	return width > 1 ? width : 1;
-}
-
 void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 		int scale, int *rendered_width, int *rendered_height) {
 	struct mako_state *state = surface->state;
@@ -869,41 +872,16 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 		border = 0;
 	}
 
-	// The center follows the widest notification toast. Padding and border
-	// then grow the panel around that content.
-	int content_width = 0;
 	struct mako_notification *notif;
-	wl_list_for_each(notif, &state->notifications, link) {
-		if (!center_shows_notification(state, notif)) {
-			continue;
-		}
-		int width = center_notification_width(notif);
-		if (width > content_width) {
-			content_width = width;
-		}
-	}
-	if (config->center_show_history) {
-		wl_list_for_each(notif, &state->history, link) {
-			if (!center_shows_notification(state, notif)) {
-				continue;
-			}
-			int width = center_notification_width(notif);
-			if (width > content_width) {
-				content_width = width;
-			}
-		}
-	}
+
+	// Auto width always follows the global notification width, not the widest
+	// per-app notification. Notifications are fitted to this width when they
+	// are rendered as rows below, so the center stays stable.
 	int wanted_width = style->width;
 	if (config->center_auto_width) {
-		// Auto width ignores center-width and follows the notification toast.
-		// With no notifications, use the global notification width so the
-		// center does not resize as notifications appear and expire.
-		int auto_content_width = content_width;
-		if (auto_content_width < 1) {
-			auto_content_width = global_criteria(config)->style.width;
-		}
-		if (auto_content_width > 0) {
-			wanted_width = auto_content_width + style->padding.left +
+		int normal_width = global_criteria(config)->style.width;
+		if (normal_width >= 1) {
+			wanted_width = normal_width + style->padding.left +
 				style->padding.right + 2 * border;
 		}
 	}
