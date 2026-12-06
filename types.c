@@ -360,3 +360,35 @@ bool parse_anchor(const char *string, uint32_t *out) {
 
 	return true;
 }
+
+// Return an anchor on the opposite side of the screen. Horizontal opposites
+// are preferred, falling back to vertical opposites for anchors which only
+// have a vertical component. The center anchor has no opposite and returns 0.
+uint32_t opposite_anchor(uint32_t anchor) {
+	const uint32_t horizontal = ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
+		ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT;
+	const uint32_t vertical = ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
+		ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
+
+	if (anchor & horizontal) {
+		uint32_t result = anchor & ~horizontal;
+		if (anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT) {
+			result |= ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT;
+		} else {
+			result |= ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT;
+		}
+		return result;
+	}
+
+	if (anchor & vertical) {
+		uint32_t result = anchor & ~vertical;
+		if (anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP) {
+			result |= ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
+		} else {
+			result |= ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP;
+		}
+		return result;
+	}
+
+	return 0;
+}

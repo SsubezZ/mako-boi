@@ -427,6 +427,9 @@ struct mako_criteria *global_criteria(struct mako_config *config) {
 ssize_t apply_each_criteria(struct wl_list *criteria_list,
 		struct mako_notification *notif, bool assign_surface) {
 	ssize_t match_count = 0;
+	struct mako_state *state = notif->state;
+	struct mako_criteria *global = global_criteria(&state->config);
+	bool explicit_anchor = false;
 
 	struct mako_criteria *criteria;
 	wl_list_for_each(criteria, criteria_list, link) {
@@ -435,22 +438,43 @@ ssize_t apply_each_criteria(struct wl_list *criteria_list,
 		}
 		++match_count;
 
+		// Only an app-specific section can override the transient
+		// notification placement rule. The global section always specifies
+		// every style field, including the default anchor.
+		if (criteria != global && criteria->spec.app_name &&
+				criteria->style.spec.anchor) {
+			explicit_anchor = true;
+		}
+
 		if (!apply_style(&notif->style, &criteria->style)) {
 			return -1;
 		}
 	}
 
 	if (assign_surface) {
-		if (notif->state->center_visible) {
-			notif->surface = center_get_surface(notif->state, true);
+		if (state->center_visible && !notif->transient) {
+			notif->surface = center_get_surface(state, true);
 		} else {
+			uint32_t anchor = notif->style.anchor;
+			if (notif->transient && state->center_visible &&
+					!explicit_anchor) {
+				uint32_t opposite =
+					opposite_anchor(state->config.center_style.anchor);
+				// A centered panel has no geometric opposite. In that
+				// case, fall back to the notification's normal anchor.
+				if (opposite != 0) {
+					anchor = opposite;
+				}
+			}
+
+			notif->surface = NULL;
 			struct mako_surface *surface;
-			wl_list_for_each(surface, &notif->state->surfaces, link) {
-				if (surface->center) {
+			wl_list_for_each(surface, &state->surfaces, link) {
+				if (surface->center || surface->backdrop) {
 					continue;
 				}
 				if (!strcmp(surface->configured_output, notif->style.output) &&
-						surface->anchor == notif->style.anchor &&
+						surface->anchor == anchor &&
 						surface->layer == notif->style.layer) {
 					notif->surface = surface;
 					break;
@@ -458,9 +482,8 @@ ssize_t apply_each_criteria(struct wl_list *criteria_list,
 			}
 
 			if (!notif->surface) {
-				notif->surface = create_surface(notif->state,
-					notif->style.output, notif->style.layer,
-					notif->style.anchor);
+				notif->surface = create_surface(state,
+					notif->style.output, notif->style.layer, anchor);
 			}
 		}
 	}

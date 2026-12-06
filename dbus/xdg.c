@@ -214,6 +214,13 @@ static int handle_notify(sd_bus_message *msg, void *data,
 				fprintf(stderr, "Unsupported variant type for \"urgency\": \"%s\"\n", contents);
 				return -1;
 			}
+		} else if (strcmp(hint, "transient") == 0) {
+			int transient = 0;
+			ret = sd_bus_message_read(msg, "v", "b", &transient);
+			if (ret < 0) {
+				return ret;
+			}
+			notif->transient = transient;
 		} else if (strcmp(hint, "category") == 0) {
 			const char *category = NULL;
 			ret = sd_bus_message_read(msg, "v", "s", &category);
@@ -435,6 +442,7 @@ static int handle_notify(sd_bus_message *msg, void *data,
 		insert_notification(state, notif);
 	}
 
+	struct mako_surface *old_surface = notif->surface;
 	int match_count = apply_each_criteria(&state->config.criteria, notif, true);
 	if (match_count == -1) {
 		// We encountered an allocation failure or similar while applying
@@ -449,6 +457,12 @@ static int handle_notify(sd_bus_message *msg, void *data,
 		fprintf(stderr, "Notification matched zero criteria?!\n");
 		destroy_notification(notif);
 		return -1;
+	}
+
+	if (old_surface != NULL && old_surface != notif->surface) {
+		// The notification was replaced and moved to a different surface.
+		// Redraw the old one so it doesn't leave a stale row behind.
+		set_dirty(old_surface);
 	}
 
 	int32_t expire_timeout = notif->requested_timeout;

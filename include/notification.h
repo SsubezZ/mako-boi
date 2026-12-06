@@ -59,6 +59,7 @@ struct mako_notification {
 	int32_t remaining_timeout; // Preserved while the timer is paused
 	enum mako_notification_close_reason close_reason;
 	bool in_history;
+	bool transient;
 };
 
 struct mako_action {

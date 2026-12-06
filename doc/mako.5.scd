@@ -44,6 +44,17 @@ never kept in history. When the last active notification is dismissed, the
 history buffer is cleared as well. While the center is open, notifications
 are drawn in it instead of as separate toasts.
 
+Transient notifications are never shown in the center or added to its
+history. While the center is open, a transient notification is shown as a
+toast at the opposite anchor instead. Horizontal opposites are preferred, so
+for example a center anchored at _top-right_ puts transients at _top-left_,
+and a center anchored at _center-right_ puts them at _center-left_. Anchors
+without a horizontal component are flipped vertically, so _top-center_ maps
+to _bottom-center_. An _app-name_ criteria section which explicitly sets
+_anchor_ overrides this placement. If the center is anchored at _center_, or
+a transient arrives while the center is closed, the notification uses its
+normal anchor.
+
 The center can be controlled at runtime with *makoctl*(1), or over D-Bus via
 the _SetCenterVisible_ method and the _CenterVisible_ property.
 

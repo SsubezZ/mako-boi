@@ -44,7 +44,7 @@ void center_set_dirty(struct mako_state *state) {
 
 void center_invalidate_notification(struct mako_notification *notif) {
 	struct mako_state *state = notif->state;
-	if (state->center_visible) {
+	if (state->center_visible && !notif->transient) {
 		center_set_dirty(state);
 	} else if (notif->surface != NULL) {
 		set_dirty(notif->surface);
@@ -53,7 +53,7 @@ void center_invalidate_notification(struct mako_notification *notif) {
 
 bool center_shows_notification(struct mako_state *state,
 		struct mako_notification *notif) {
-	if (!state->center_visible) {
+	if (!state->center_visible || notif->transient) {
 		return false;
 	}
 	if (!notif->in_history) {
@@ -97,20 +97,14 @@ void center_set_visible(struct mako_state *state, bool visible) {
 			}
 		}
 
-		struct mako_surface *surface = center_get_surface(state, true);
-
-		wl_list_for_each(notif, &state->notifications, link) {
-			apply_each_criteria(&state->config.criteria, notif, true);
-			center_invalidate_notification(notif);
-		}
-		wl_list_for_each(notif, &state->history, link) {
-			notif->surface = surface;
-		}
+		struct mako_surface *center_surface = center_get_surface(state, true);
 
 		// Toast surfaces are replaced by the center; destroy them
-		// immediately rather than waiting for a frame callback.
-		struct mako_surface *surf, *tmp;
-		wl_list_for_each_safe(surf, tmp, &state->surfaces, link) {
+		// immediately rather than waiting for a frame callback. Do this
+		// before re-applying criteria so transient notifications get fresh
+		// surfaces created above the backdrop and stay interactive.
+		struct mako_surface *surf, *surf_tmp;
+		wl_list_for_each_safe(surf, surf_tmp, &state->surfaces, link) {
 			if (surf == state->center_surface ||
 					surf == state->center_backdrop ||
 					surf->center || surf->backdrop) {
@@ -118,11 +112,32 @@ void center_set_visible(struct mako_state *state, bool visible) {
 			}
 			destroy_surface(surf);
 		}
+
+		wl_list_for_each(notif, &state->notifications, link) {
+			apply_each_criteria(&state->config.criteria, notif, true);
+			center_invalidate_notification(notif);
+		}
+		wl_list_for_each(notif, &state->history, link) {
+			notif->surface = center_surface;
+		}
 	} else {
-		// Closing the center expires active notifications instead of turning
-		// them back into toasts. Expired notifications remain available in
-		// the history/center when it is reopened.
-		close_all_notifications(state, MAKO_NOTIFICATION_CLOSE_EXPIRED, true);
+		// Closing the center expires the notifications that were shown in it
+		// instead of turning them back into toasts. Expired notifications
+		// remain available in the history/center when it is reopened.
+		// Transient notifications were never part of the center, so leave
+		// them active and put them back on regular toast surfaces.
+		struct mako_notification *notif_tmp;
+		wl_list_for_each_safe(notif, notif_tmp, &state->notifications, link) {
+			if (!notif->transient) {
+				close_notification(notif,
+					MAKO_NOTIFICATION_CLOSE_EXPIRED, true);
+			}
+		}
+
+		wl_list_for_each(notif, &state->notifications, link) {
+			apply_each_criteria(&state->config.criteria, notif, true);
+			center_invalidate_notification(notif);
+		}
 
 		wl_list_for_each(notif, &state->history, link) {
 			notif->surface = NULL;

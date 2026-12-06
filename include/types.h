@@ -17,6 +17,7 @@ bool parse_int_ge(const char *string, int *out, int min);
 bool parse_color(const char *string, uint32_t *out);
 bool parse_mako_color(const char *string, struct mako_color *out);
 bool parse_anchor(const char *string, uint32_t *out);
+uint32_t opposite_anchor(uint32_t anchor);
 
 enum mako_notification_urgency {
 	MAKO_NOTIFICATION_URGENCY_LOW = 0,

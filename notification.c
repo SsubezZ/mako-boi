@@ -85,6 +85,7 @@ void reset_notification(struct mako_notification *notif) {
 	notif->progress = -1;
 	notif->close_reason = MAKO_NOTIFICATION_CLOSE_UNKNOWN;
 	notif->in_history = false;
+	notif->transient = false;
 
 	destroy_timer(notif->timer);
 	notif->timer = NULL;
@@ -180,9 +181,11 @@ void close_notification(struct mako_notification *notif,
 
 	bool dismissed = reason == MAKO_NOTIFICATION_CLOSE_DISMISSED ||
 		reason == MAKO_NOTIFICATION_CLOSE_REQUEST;
-	if (dismissed) {
+	if (dismissed || notif->transient) {
 		// Dismissed notifications are never archived, whether they were
-		// dismissed directly or through an action button.
+		// dismissed directly or through an action button. Transient
+		// notifications are never shown in the center, so they must never
+		// be added to its history either.
 		add_to_history = false;
 	} else if (reason == MAKO_NOTIFICATION_CLOSE_EXPIRED &&
 			!state->config.center_show_history) {
