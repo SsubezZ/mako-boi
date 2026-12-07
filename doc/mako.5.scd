@@ -56,7 +56,9 @@ a transient arrives while the center is closed, the notification uses its
 normal anchor.
 
 The center can be controlled at runtime with *makoctl*(1), or over D-Bus via
-the _SetCenterVisible_ method and the _CenterVisible_ property.
+the _SetCenterVisible_ method and the _CenterVisible_ property. While the
+center is open, pressing Escape closes it and Shift+C dismisses all
+notifications, clears the history buffer and closes the center.
 
 *center*=0|1
 	Open the notification center at startup.

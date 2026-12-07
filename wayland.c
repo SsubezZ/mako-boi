@@ -537,6 +537,9 @@ static const struct wl_touch_listener touch_listener = {
 	.orientation = noop,
 };
 
+// wl_keyboard modifiers: the first bit is Shift.
+#define MAKO_MOD_SHIFT 1
+
 static void keyboard_handle_key(void *data, struct wl_keyboard *wl_keyboard,
 		uint32_t serial, uint32_t time, uint32_t key,
 		uint32_t state) {
@@ -544,9 +547,25 @@ static void keyboard_handle_key(void *data, struct wl_keyboard *wl_keyboard,
 	if (state != WL_KEYBOARD_KEY_STATE_PRESSED) {
 		return;
 	}
-	if (key == KEY_ESC && seat->state->center_visible) {
+	if (!seat->state->center_visible) {
+		return;
+	}
+	if (key == KEY_ESC) {
+		center_set_visible(seat->state, false);
+	} else if (key == KEY_C &&
+			(seat->keyboard.mods_depressed & MAKO_MOD_SHIFT)) {
+		// Match the center's Dismiss button: clear the center, then close it.
+		center_dismiss(seat->state);
 		center_set_visible(seat->state, false);
 	}
+}
+
+static void keyboard_handle_modifiers(void *data,
+		struct wl_keyboard *wl_keyboard, uint32_t serial,
+		uint32_t mods_depressed, uint32_t mods_latched,
+		uint32_t mods_locked, uint32_t group) {
+	struct mako_seat *seat = data;
+	seat->keyboard.mods_depressed = mods_depressed;
 }
 
 static const struct wl_keyboard_listener keyboard_listener = {
@@ -554,7 +573,7 @@ static const struct wl_keyboard_listener keyboard_listener = {
 	.enter = noop,
 	.leave = noop,
 	.key = keyboard_handle_key,
-	.modifiers = noop,
+	.modifiers = keyboard_handle_modifiers,
 	.repeat_info = noop,
 };
 

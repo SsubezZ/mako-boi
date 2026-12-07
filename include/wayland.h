@@ -53,6 +53,7 @@ struct mako_seat {
 
 	struct {
 		struct wl_keyboard *wl_keyboard;
+		uint32_t mods_depressed;
 	} keyboard;
 };
 
