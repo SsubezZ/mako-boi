@@ -84,14 +84,16 @@ static int run_dismiss(sd_bus *bus, int argc, char *argv[]) {
 	uint32_t id = 0;
 	bool group = false;
 	bool all = false;
+	bool center = false;
 	while (true) {
 		const struct option options[] = {
 			{ "all", no_argument, 0, 'a' },
+			{ "center", no_argument, 0, 'c' },
 			{ "group", no_argument, 0, 'g' },
 			{ "no-history", no_argument, 0, 'h' },
 			{0},
 		};
-		int opt = getopt_long(argc, argv, "aghn:", options, NULL);
+		int opt = getopt_long(argc, argv, "acghn:", options, NULL);
 		if (opt == -1) {
 			break;
 		}
@@ -99,6 +101,9 @@ static int run_dismiss(sd_bus *bus, int argc, char *argv[]) {
 		switch (opt) {
 		case 'a':
 			all = true;
+			break;
+		case 'c':
+			center = true;
 			break;
 		case 'g':
 			group = true;
@@ -124,6 +129,9 @@ static int run_dismiss(sd_bus *bus, int argc, char *argv[]) {
 		return -EINVAL;
 	} else if ((all || group) && id != 0) {
 		fprintf(stderr, "-n cannot be used with -a or -g\n");
+		return -EINVAL;
+	} else if (center && (all || group || id != 0)) {
+		fprintf(stderr, "-c cannot be used with -a, -g or -n\n");
 		return -EINVAL;
 	}
 
@@ -154,6 +162,11 @@ static int run_dismiss(sd_bus *bus, int argc, char *argv[]) {
 	}
 
 	ret = sd_bus_message_append(msg, "{sv}", "all", "b", (int)all);
+	if (ret < 0) {
+		return ret;
+	}
+
+	ret = sd_bus_message_append(msg, "{sv}", "center", "b", (int)center);
 	if (ret < 0) {
 		return ret;
 	}
@@ -1131,6 +1144,8 @@ static const char usage[] =
 	"          [-a|--all]             Dismiss all notifications\n"
 	"          [-g|--group]           Dismiss all the notifications\n"
 	"                                 in the last notification's group\n"
+	"          [-c|--center]          Dismiss all notifications shown in\n"
+	"                                 the center and clear its history\n"
 	"  restore                        Restore the most recently expired\n"
 	"                                 notification from the history buffer\n"
 	"  invoke [-n id] [action]        Invoke an action on the notification\n"

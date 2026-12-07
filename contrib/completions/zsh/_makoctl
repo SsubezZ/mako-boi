@@ -28,6 +28,7 @@ else
 			dismiss)
 				_arguments -s \
 						   '(-a --all)'{-a,--all}'[Dismiss all notifications]' \
+						   '(-c --center)'{-c,--center}'[Dismiss all notifications in the center and clear its history]' \
 						   '(-g --group)'{-g,--group}'[Dismiss all the notifications in the last notification'\''s group]' \
 						   '-n[Dismiss the notification with the given id]:id:'
 				;;

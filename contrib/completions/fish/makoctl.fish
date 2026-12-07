@@ -20,6 +20,7 @@ complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a mode -d 'List,
 complete -c makoctl -n '__fish_makoctl_complete_no_subcommand' -a help -d 'Show help message and quit' -x
 
 complete -c makoctl -n '__fish_seen_subcommand_from dismiss' -s a -l all -d "Dismiss all notifications" -x
+complete -c makoctl -n '__fish_seen_subcommand_from dismiss' -s c -l center -d "Dismiss all notifications in the center and clear its history" -x
 complete -c makoctl -n '__fish_seen_subcommand_from dismiss' -s g -l group -d "Dismiss all the notifications in the last notification's group" -x
 complete -c makoctl -n '__fish_seen_subcommand_from dismiss' -s n -d "Dismiss the notification with the given id" -x
 complete -c makoctl -n '__fish_seen_subcommand_from invoke' -s n -d "Invoke an action on the notification with the given id" -x

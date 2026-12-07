@@ -28,7 +28,7 @@ _makoctl()
 
   case $prev in
     dismiss)
-      COMPREPLY=($(compgen -W "-a --all -g --group -n" -- "$cur"))
+      COMPREPLY=($(compgen -W "-a --all -c --center -g --group -n" -- "$cur"))
       return
       ;;
     invoke)

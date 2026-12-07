@@ -22,6 +22,7 @@ static int handle_dismiss(sd_bus_message *msg, void *data,
 	uint32_t id = 0;
 	int group = 0;
 	int all = 0;
+	int center = 0;
 
 	int ret = sd_bus_message_enter_container(msg, 'a', "{sv}");
 	if (ret < 0) {
@@ -48,6 +49,8 @@ static int handle_dismiss(sd_bus_message *msg, void *data,
 			ret = sd_bus_message_read(msg, "v", "b", &group);
 		} else if (strcmp(key, "all") == 0) {
 			ret = sd_bus_message_read(msg, "v", "b", &all);
+		} else if (strcmp(key, "center") == 0) {
+			ret = sd_bus_message_read(msg, "v", "b", &center);
 		} else {
 			ret = sd_bus_message_skip(msg, "v");
 		}
@@ -66,6 +69,13 @@ static int handle_dismiss(sd_bus_message *msg, void *data,
 		return -EINVAL;
 	} else if ((all || group) && id != 0) {
 		return -EINVAL;
+	} else if (center && (all || group || id != 0)) {
+		return -EINVAL;
+	}
+
+	if (center) {
+		center_dismiss(state);
+		return sd_bus_reply_method_return(msg, "");
 	}
 
 	struct mako_notification *notif;
