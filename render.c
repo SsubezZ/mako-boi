@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include <cairo/cairo.h>
@@ -177,6 +178,71 @@ static void set_font_options(cairo_t *cairo, struct mako_surface *surface) {
 	}
 	cairo_set_font_options(cairo, fo);
 	cairo_font_options_destroy(fo);
+}
+
+// Removes leading and trailing lines that contain no visible text. Markup tags
+// are ignored when deciding whether a line is empty, and lines that change the
+// tag nesting depth are kept so the markup stays balanced.
+static void trim_empty_lines(char *text) {
+	bool markup = pango_parse_markup(text, -1, 0, NULL, NULL, NULL, NULL);
+	char *end = text + strlen(text);
+	int depth = 0;
+	char *first = NULL;
+	char *last_end = NULL;
+
+	for (char *line = text; ; ) {
+		char *newline = strchr(line, '\n');
+		char *line_end = newline != NULL ? newline : end;
+		int depth_before = depth;
+		bool has_text = false;
+
+		for (char *p = line; p < line_end; ) {
+			if (markup && *p == '<') {
+				char *close = memchr(p, '>', line_end - p);
+				if (close != NULL) {
+					if (close > p + 1 && close[-1] != '/') {
+						depth += p[1] == '/' ? -1 : 1;
+					}
+					p = close + 1;
+					continue;
+				}
+			}
+			if (!isspace((unsigned char)*p)) {
+				has_text = true;
+			}
+			p++;
+		}
+
+		if (has_text || depth != depth_before) {
+			if (first == NULL) {
+				first = line;
+			}
+			last_end = line_end;
+		}
+
+		if (newline == NULL) {
+			break;
+		}
+		line = newline + 1;
+	}
+
+	if (first == NULL) {
+		text[0] = '\0';
+		return;
+	}
+
+	size_t len = last_end - first;
+	memmove(text, first, len);
+	text[len] = '\0';
+}
+
+static char *format_notification_text(struct mako_style *style,
+		struct mako_notification *notif) {
+	char *text = format_text_alloc(style->format, format_notif_text, notif);
+	if (text != NULL) {
+		trim_empty_lines(text);
+	}
+	return text;
 }
 
 static int render_notification(cairo_t *cairo, struct mako_state *state, struct mako_surface *surface,
@@ -685,8 +751,7 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 			continue;
 		}
 
-		char *text = format_text_alloc(style->format, format_notif_text,
-			notif);
+		char *text = format_notification_text(style, notif);
 		if (text == NULL) {
 			fprintf(stderr, "Unable to allocate memory to render notification\n");
 			break;
@@ -822,7 +887,7 @@ static int render_center_row(cairo_t *cairo, struct mako_surface *surface,
 		style.width = 1;
 	}
 
-	char *text = format_text_alloc(style.format, format_notif_text, notif);
+	char *text = format_notification_text(&style, notif);
 	if (text == NULL) {
 		return 0;
 	}

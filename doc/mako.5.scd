@@ -549,6 +549,9 @@ Supported actions:
 	more information. To change this for grouped notifications, set it within
 	a _grouped_ criteria.
 
+	Leading and trailing lines which are empty after formatting are removed,
+	so a missing summary or body doesn't leave blank space.
+
 	Default: <b>%s</b>\\n%b++
 Default when grouped: (%g) <b>%s</b>\\n%b
 
