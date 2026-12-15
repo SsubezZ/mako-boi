@@ -1,4 +1,5 @@
 #include <ctype.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <cairo/cairo.h>
@@ -370,12 +371,16 @@ static int render_notification(cairo_t *cairo, struct mako_state *state, struct 
 			inner_width = 0;
 		}
 		progress_bar_full_width = inner_width;
-		progress_bar_width = inner_width * progress / 100;
-		if (progress_bar_width < 0) {
-			progress_bar_width = 0;
-		} else if (progress_bar_width > inner_width) {
-			progress_bar_width = inner_width;
+		// The value hint is client-controlled, so clamp before multiplying
+		// to avoid overflowing the int arithmetic.
+		int clamped_progress = progress;
+		if (clamped_progress < 0) {
+			clamped_progress = 0;
+		} else if (clamped_progress > 100) {
+			clamped_progress = 100;
 		}
+		progress_bar_width =
+			(int)((int64_t)inner_width * clamped_progress / 100);
 		progress_row_height = style->progress_spacing + progress_bar_height;
 	}
 
@@ -705,6 +710,9 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 	int total_height = 0;
 	int max_width = 0;
 	int pending_bottom_margin = 0;
+	size_t visible_count = 0;
+	size_t hidden_count = 0;
+	size_t total_notifications = 0;
 	struct mako_notification *notif;
 
 	// Action hotspots from a previous frame are no longer valid: the
@@ -724,6 +732,7 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 		if (notif->surface != surface) {
 			continue;
 		}
+		++total_notifications;
 
 		// Immediately before rendering we need to re-match all of the criteria
 		// so that matches against the anchor and output work even if the
@@ -746,6 +755,12 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 		// Note that by this point, everything in the style is guaranteed to
 		// be specified, so we don't need to check.
 		struct mako_style *style = &notif->style;
+
+		if (style->max_visible >= 0 &&
+				visible_count >= (size_t)style->max_visible) {
+			++hidden_count;
+			continue;
+		}
 
 		if (style->invisible) {
 			continue;
@@ -786,6 +801,44 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 			// counts against max_visible. Even if other notifications in the
 			// group are rendered based on criteria, a group is considered a
 			// single entity for this purpose.
+			++visible_count;
+		}
+	}
+
+	if (hidden_count > 0) {
+		struct mako_notification *hidden_notif = create_notification(state);
+		if (hidden_notif != NULL) {
+			hidden_notif->surface = surface;
+			hidden_notif->hidden = true;
+			apply_each_criteria(&state->config.criteria, hidden_notif,
+				false);
+
+			struct mako_style *style = &hidden_notif->style;
+			if (!style->invisible) {
+				if (style->margin.top > pending_bottom_margin) {
+					total_height += style->margin.top;
+				} else {
+					total_height += pending_bottom_margin;
+				}
+
+				struct mako_hidden_format_data data = {
+					.hidden = hidden_count,
+					.count = total_notifications,
+				};
+				char *text = format_text_alloc(style->format,
+					format_hidden_text, &data);
+				if (text != NULL) {
+					trim_empty_lines(text);
+					int hidden_height = render_notification(
+						cairo, state, surface, style, text, NULL,
+						total_height - surface->scroll_offset,
+						scale, NULL, -1, NULL);
+					free(text);
+					total_height += hidden_height;
+					pending_bottom_margin = style->margin.bottom;
+				}
+			}
+			destroy_notification(hidden_notif);
 		}
 	}
 
@@ -975,6 +1028,12 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 	int inner_width = panel_width - x0 - style->padding.right - border;
 	if (inner_width < 1) {
 		inner_width = 1;
+	}
+	int row_x = x0 + style->margin.left;
+	int row_inner_width =
+		inner_width - style->margin.left - style->margin.right;
+	if (row_inner_width < 1) {
+		row_inner_width = 1;
 	}
 	int viewport_bottom = panel_height - style->padding.bottom - border;
 
@@ -1189,23 +1248,30 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 		clip_height = 0;
 	}
 	cairo_save(cairo);
-	cairo_rectangle(cairo, header_x * scale, row_y * scale,
-		inner_width * scale, clip_height * scale);
+	cairo_rectangle(cairo, row_x * scale, row_y * scale,
+		row_inner_width * scale, clip_height * scale);
 	cairo_clip(cairo);
 
 	int item_spacing = config->center_item_spacing;
 	bool first_row = true;
 	wl_list_for_each(notif, &state->notifications, link) {
-		clear_rendered_hotspots(notif);
 		if (!center_shows_notification(state, notif)) {
+			// Transients are drawn on toast surfaces, not here, so their
+			// hotspots must be left alone.
+			if (notif->surface == surface) {
+				clear_rendered_hotspots(notif);
+			}
 			continue;
 		}
+		clear_rendered_hotspots(notif);
 		if (!first_row) {
 			row_y += item_spacing;
+		} else {
+			row_y += style->margin.top;
 		}
 		int draw_y = row_y - surface->scroll_offset;
 		int height = render_center_row(cairo, surface, notif, draw_y,
-			x0, inner_width, scale);
+			row_x, row_inner_width, scale);
 		clip_rendered_hotspots(notif, row_y, viewport_bottom);
 		row_y += height;
 		first_row = false;
@@ -1213,17 +1279,22 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 
 	if (config->center_show_history) {
 		wl_list_for_each(notif, &state->history, link) {
-			clear_rendered_hotspots(notif);
 			if (!center_shows_notification(state, notif)) {
 				clear_notification_hover(notif);
+				if (notif->surface == surface) {
+					clear_rendered_hotspots(notif);
+				}
 				continue;
 			}
+			clear_rendered_hotspots(notif);
 			if (!first_row) {
 				row_y += item_spacing;
+			} else {
+				row_y += style->margin.top;
 			}
 			int draw_y = row_y - surface->scroll_offset;
 			int height = render_center_row(cairo, surface, notif, draw_y,
-				x0, inner_width, scale);
+				row_x, row_inner_width, scale);
 			clip_rendered_hotspots(notif, row_y, viewport_bottom);
 			row_y += height;
 			first_row = false;
@@ -1231,6 +1302,10 @@ void render_center(struct mako_surface *surface, struct pool_buffer *buffer,
 	}
 
 	cairo_restore(cairo);
+
+	if (!first_row) {
+		row_y += style->margin.bottom;
+	}
 
 	surface->content_height = row_y + style->padding.bottom + border;
 	int max_offset = surface->content_height - panel_height;

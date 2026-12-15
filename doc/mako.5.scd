@@ -179,7 +179,9 @@ with a _center-_ prefix. The most relevant ones are listed below.
 	Default: 0
 
 *center-margin*=_directional_
-	Margin around notification cards inside the center.
+	Margin around the list of notification cards inside the center. The
+	left and right margins inset the rows, while the top and bottom margins
+	surround the first and last row.
 
 	Default: 10
 
@@ -710,7 +712,8 @@ associated command-line option.
 	Whether this notification should be invisible even if it is above the
 	_max-visible_ cutoff. This is used primarily for hiding members of groups.
 	If you want to make more than the first group member visible, turn this
-	option off within a _group-index_ criteria.
+	option off within a _group-index_ criteria. This only affects toasts; the
+	notification center always shows notifications.
 
 	Default: 0
 
