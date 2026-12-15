@@ -229,8 +229,26 @@ void finish_style(struct mako_style *style) {
 	free(style->output);
 }
 
+static bool string_differs(const char *a, const char *b) {
+	if (a == NULL || b == NULL) {
+		return a != b;
+	}
+	return strcmp(a, b) != 0;
+}
+
+static bool binding_differs(const struct mako_binding *a,
+		const struct mako_binding *b) {
+	return a->action != b->action ||
+		string_differs(a->command, b->command) ||
+		string_differs(a->action_name, b->action_name);
+}
+
 static void copy_binding(struct mako_binding *dst,
 		const struct mako_binding *src) {
+	if (!binding_differs(dst, src)) {
+		return;
+	}
+
 	finish_binding(dst);
 
 	*dst = *src;
@@ -246,30 +264,38 @@ static void copy_binding(struct mako_binding *dst,
 // `target` will remain unchanged.
 bool apply_style(struct mako_style *target, const struct mako_style *style) {
 	// Try to duplicate strings up front in case allocation fails and we have
-	// to bail without changing `target`.
+	// to bail without changing `target`. Criteria are re-applied on every
+	// redraw, so only duplicate strings that actually change.
 	char *new_font = NULL;
 	char *new_format = NULL;
 	char *new_icon_path = NULL;
 	char *new_output = NULL;
+	bool update_font = false;
+	bool update_format = false;
+	bool update_icon_path = false;
+	bool update_output = false;
 
-	if (style->spec.font) {
+	if (style->spec.font && string_differs(target->font, style->font)) {
 		new_font = strdup(style->font);
 		if (new_font == NULL) {
 			fprintf(stderr, "allocation failed\n");
 			return false;
 		}
+		update_font = true;
 	}
 
-	if (style->spec.format) {
+	if (style->spec.format && string_differs(target->format, style->format)) {
 		new_format = strdup(style->format);
 		if (new_format == NULL) {
 			free(new_font);
 			fprintf(stderr, "allocation failed\n");
 			return false;
 		}
+		update_format = true;
 	}
 
-	if (style->spec.icon_path) {
+	if (style->spec.icon_path &&
+			string_differs(target->icon_path, style->icon_path)) {
 		new_icon_path = strdup(style->icon_path);
 		if (new_icon_path == NULL) {
 			free(new_format);
@@ -277,9 +303,10 @@ bool apply_style(struct mako_style *target, const struct mako_style *style) {
 			fprintf(stderr, "allocation failed\n");
 			return false;
 		}
+		update_icon_path = true;
 	}
 
-	if (style->spec.output) {
+	if (style->spec.output && string_differs(target->output, style->output)) {
 		new_output = strdup(style->output);
 		if (new_output == NULL) {
 			free(new_format);
@@ -288,6 +315,7 @@ bool apply_style(struct mako_style *target, const struct mako_style *style) {
 			fprintf(stderr, "allocation failed\n");
 			return false;
 		}
+		update_output = true;
 	}
 
 	// Now on to actually setting things!
@@ -338,8 +366,10 @@ bool apply_style(struct mako_style *target, const struct mako_style *style) {
 	}
 
 	if (style->spec.icon_path) {
-		free(target->icon_path);
-		target->icon_path = new_icon_path;
+		if (update_icon_path) {
+			free(target->icon_path);
+			target->icon_path = new_icon_path;
+		}
 		target->spec.icon_path = true;
 	}
 
@@ -349,8 +379,10 @@ bool apply_style(struct mako_style *target, const struct mako_style *style) {
 	}
 
 	if (style->spec.font) {
-		free(target->font);
-		target->font = new_font;
+		if (update_font) {
+			free(target->font);
+			target->font = new_font;
+		}
 		target->spec.font = true;
 	}
 
@@ -360,8 +392,10 @@ bool apply_style(struct mako_style *target, const struct mako_style *style) {
 	}
 
 	if (style->spec.format) {
-		free(target->format);
-		target->format = new_format;
+		if (update_format) {
+			free(target->format);
+			target->format = new_format;
+		}
 		target->spec.format = true;
 	}
 
@@ -522,8 +556,10 @@ bool apply_style(struct mako_style *target, const struct mako_style *style) {
 	}
 
 	if (style->spec.output) {
-		free(target->output);
-		target->output = new_output;
+		if (update_output) {
+			free(target->output);
+			target->output = new_output;
+		}
 		target->spec.output = true;
 	}
 

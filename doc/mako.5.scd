@@ -324,7 +324,8 @@ Supported actions:
 
 *height*=_px_
 	Set maximum height of notification popups. Notifications whose text takes
-	up less space are shrunk to fit.
+	up less space are shrunk to fit. This limits each popup individually; the
+	whole stack is limited to the output height and can be scrolled.
 
 	Default: 100
 
@@ -588,7 +589,8 @@ Default when grouped: (%g) <b>%s</b>\\n%b
 	Set maximum number of visible notifications to _n_. Older notifications
 	beyond this limit are hidden behind a placeholder. If -1, every
 	notification is shown and the toast area scrolls when it is taller than
-	the output.
+	the output. The mouse wheel scrolls the toast area while the pointer is
+	over it.
 
 	Default: -1 (unlimited)
 

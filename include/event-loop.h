@@ -31,6 +31,7 @@ struct mako_event_loop {
 	bool running;
 	struct wl_list timers; // mako_timer::link
 	struct mako_timer *next_timer;
+	int timer_batch_depth;
 };
 
 typedef void (*mako_event_loop_timer_func_t)(void *data);
@@ -53,5 +54,10 @@ struct mako_timer *add_event_loop_timer(struct mako_event_loop *loop,
 int64_t timer_remaining_ms(struct mako_timer *timer);
 void reschedule_timer(struct mako_timer *timer, int delay_ms);
 void destroy_timer(struct mako_timer *timer);
+void update_event_loop_timers(struct mako_event_loop *loop);
+
+// Defer timerfd updates while rescheduling many timers at once.
+void begin_event_loop_timer_batch(struct mako_event_loop *loop);
+void end_event_loop_timer_batch(struct mako_event_loop *loop);
 
 #endif

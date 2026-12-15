@@ -12,4 +12,6 @@ struct mako_surface *create_surface(struct mako_state *state, const char *output
 
 // Return freed heap pages to the OS where the allocator supports it.
 void trim_memory(void);
+// Defer trim_memory() so bursts of closes only trim once.
+void schedule_trim_memory(struct mako_state *state);
 #endif

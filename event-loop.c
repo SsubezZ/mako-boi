@@ -64,6 +64,7 @@ bool init_event_loop(struct mako_event_loop *loop, sd_bus *bus,
 
 	loop->bus = bus;
 	loop->display = display;
+	loop->timer_batch_depth = 0;
 	wl_list_init(&loop->timers);
 
 	return true;
@@ -101,7 +102,7 @@ static bool timespec_less(struct timespec *t1, struct timespec *t2) {
 	return t1->tv_nsec < t2->tv_nsec;
 }
 
-static void update_event_loop_timer(struct mako_event_loop *loop) {
+void update_event_loop_timers(struct mako_event_loop *loop) {
 	int timer_fd = loop->fds[MAKO_EVENT_TIMER].fd;
 	if (timer_fd < 0) {
 		return;
@@ -141,7 +142,9 @@ struct mako_timer *add_event_loop_timer(struct mako_event_loop *loop,
 	clock_gettime(CLOCK_MONOTONIC, &timer->at);
 	timespec_add(&timer->at, delay_ms);
 
-	update_event_loop_timer(loop);
+	if (loop->timer_batch_depth == 0) {
+		update_event_loop_timers(loop);
+	}
 	return timer;
 }
 
@@ -166,7 +169,9 @@ void reschedule_timer(struct mako_timer *timer, int delay_ms) {
 
 	clock_gettime(CLOCK_MONOTONIC, &timer->at);
 	timespec_add(&timer->at, delay_ms);
-	update_event_loop_timer(timer->event_loop);
+	if (timer->event_loop->timer_batch_depth == 0) {
+		update_event_loop_timers(timer->event_loop);
+	}
 }
 
 void destroy_timer(struct mako_timer *timer) {
@@ -182,7 +187,23 @@ void destroy_timer(struct mako_timer *timer) {
 	wl_list_remove(&timer->link);
 	free(timer);
 
-	update_event_loop_timer(loop);
+	if (loop->timer_batch_depth == 0) {
+		update_event_loop_timers(loop);
+	}
+}
+
+void begin_event_loop_timer_batch(struct mako_event_loop *loop) {
+	++loop->timer_batch_depth;
+}
+
+void end_event_loop_timer_batch(struct mako_event_loop *loop) {
+	if (loop->timer_batch_depth == 0) {
+		return;
+	}
+	--loop->timer_batch_depth;
+	if (loop->timer_batch_depth == 0) {
+		update_event_loop_timers(loop);
+	}
 }
 
 static void handle_event_loop_timer(struct mako_event_loop *loop) {

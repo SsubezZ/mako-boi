@@ -60,6 +60,13 @@ struct mako_notification {
 	enum mako_notification_close_reason close_reason;
 	bool in_history;
 	bool transient;
+
+	// Cached toast row height. Offscreen rows with an unchanged layout are
+	// skipped instead of being laid out and drawn again.
+	bool row_height_valid;
+	int row_height;
+	int row_height_scale;
+	uint64_t row_height_hash;
 };
 
 struct mako_action {

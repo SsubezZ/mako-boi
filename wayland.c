@@ -303,6 +303,7 @@ static void pause_surface_notifications(struct mako_seat *seat,
 	}
 	struct mako_state *state = seat->state;
 	struct mako_notification *notif;
+	begin_event_loop_timer_batch(&state->event_loop);
 	wl_list_for_each(notif, &state->notifications, link) {
 		if (notif->surface == surface) {
 			pause_notification_timer(notif);
@@ -315,6 +316,7 @@ static void pause_surface_notifications(struct mako_seat *seat,
 			}
 		}
 	}
+	end_event_loop_timer_batch(&state->event_loop);
 }
 
 void resume_surface_notifications(struct mako_seat *seat,
@@ -324,6 +326,7 @@ void resume_surface_notifications(struct mako_seat *seat,
 	}
 	struct mako_state *state = seat->state;
 	struct mako_notification *notif;
+	begin_event_loop_timer_batch(&state->event_loop);
 	wl_list_for_each(notif, &state->notifications, link) {
 		if (notif->surface == surface) {
 			resume_notification_timer(notif);
@@ -336,6 +339,7 @@ void resume_surface_notifications(struct mako_seat *seat,
 			}
 		}
 	}
+	end_event_loop_timer_batch(&state->event_loop);
 }
 
 static void update_pointer_hover(struct mako_seat *seat, uint32_t serial) {
@@ -702,6 +706,7 @@ static void layer_surface_handle_closed(void *data,
 	if (msurface->configured) {
 		msurface->configured = false;
 		msurface->width = msurface->height = 0;
+		msurface->height_fill = false;
 		msurface->dirty = true;
 	}
 
@@ -981,6 +986,7 @@ static void send_frame(struct mako_surface *surface) {
 		surface->width = surface->height = 0;
 		surface->surface_output = NULL;
 		surface->configured = false;
+		surface->height_fill = false;
 	}
 
 	// If there are no notifications, there's no point in recreating the
@@ -1025,21 +1031,43 @@ static void send_frame(struct mako_surface *surface) {
 	// surface is brand new, it doesn't even have a size yet. If it already
 	// exists, we might need to resize if the list of notifications has changed
 	// since the last time we drew.
-	if (surface->height != height || surface->width != width) {
-		struct mako_style *style = surface->center ?
-			&state->config.center_style : &state->config.superstyle;
-		uint32_t anchor = surface->anchor;
-		int requested_height = height;
+	struct mako_style *style = surface->center ?
+		&state->config.center_style : &state->config.superstyle;
+	uint32_t anchor = surface->anchor;
+	int requested_height = height;
+	bool fill_height = false;
 
-		if (surface->center && (state->config.center_fit_height ||
-				state->config.center_full_height)) {
-			// Let the compositor stretch the center to the full output
-			// height, ignoring center-height.
+	if (surface->center && (state->config.center_fit_height ||
+			state->config.center_full_height)) {
+		// Let the compositor stretch the center to the full output
+		// height, ignoring center-height.
+		anchor |= ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
+			ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
+		requested_height = 0;
+	} else if (!surface->center && !surface->backdrop) {
+		// Toasts are drawn from the top of the surface. For top-anchored
+		// toasts, stretch the surface to the usable output height so a stack
+		// taller than the screen scrolls instead of growing past the bottom
+		// edge. Other anchors keep their natural size until the content no
+		// longer fits.
+		int available_height = 0;
+		if (surface->surface_output != NULL) {
+			available_height = surface->surface_output->height;
+		}
+		if ((surface->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP) ||
+				(available_height > 0 && height > available_height)) {
 			anchor |= ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
 				ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
 			requested_height = 0;
+			fill_height = true;
 		}
+	}
 
+	bool size_ok = surface->configured &&
+		surface->width == width &&
+		surface->height_fill == fill_height &&
+		(fill_height || surface->height == height);
+	if (!size_ok) {
 		zwlr_layer_surface_v1_set_size(surface->layer_surface, width,
 			requested_height);
 		zwlr_layer_surface_v1_set_anchor(surface->layer_surface, anchor);
@@ -1053,6 +1081,7 @@ static void send_frame(struct mako_surface *surface) {
 			style->outer_margin.top, style->outer_margin.right,
 			style->outer_margin.bottom, style->outer_margin.left);
 		wl_surface_commit(surface->surface);
+		surface->height_fill = fill_height;
 
 		// Now we're going to bail without drawing anything. This gives the
 		// compositor a chance to create the surface and tell us what size we
@@ -1085,6 +1114,13 @@ static void send_frame(struct mako_surface *surface) {
 	schedule_frame_and_commit(surface);
 
 	surface->dirty = false;
+
+	// render() had to clamp the scroll offset after drawing, so redraw once
+	// the scheduled frame arrives.
+	if (surface->clamp_redraw) {
+		surface->clamp_redraw = false;
+		surface->dirty = true;
+	}
 }
 
 static void frame_handle_done(void *data, struct wl_callback *callback,

@@ -120,6 +120,7 @@ void reset_notification(struct mako_notification *notif) {
 	notif->transient = false;
 	notif->timer_paused = false;
 	notif->remaining_timeout = 0;
+	notif->row_height_valid = false;
 
 	notif->app_name = strdup("");
 	notif->app_icon = strdup("");
@@ -229,7 +230,7 @@ static void close_notification_internal(struct mako_notification *notif,
 		if (clear_archived) {
 			clear_history(state);
 		}
-		trim_memory();
+		schedule_trim_memory(state);
 		if (emit_events) {
 			emit_notifications_changed(state);
 		}
@@ -261,7 +262,7 @@ static void close_notification_internal(struct mako_notification *notif,
 		clear_history(state);
 	}
 
-	trim_memory();
+	schedule_trim_memory(state);
 	if (emit_events) {
 		emit_notifications_changed(state);
 	}
@@ -297,7 +298,7 @@ void remove_history_notification(struct mako_state *state,
 
 	center_set_dirty(state);
 	emit_notifications_changed(state);
-	trim_memory();
+	schedule_trim_memory(state);
 }
 
 void clear_history(struct mako_state *state) {
@@ -312,7 +313,7 @@ void clear_history(struct mako_state *state) {
 
 	center_set_dirty(state);
 	emit_notifications_changed(state);
-	trim_memory();
+	schedule_trim_memory(state);
 }
 
 struct mako_notification *get_notification(struct mako_state *state,
@@ -370,7 +371,7 @@ void close_all_notifications(struct mako_state *state,
 	wl_list_for_each_safe(notif, tmp, &state->notifications, link) {
 		close_notification_internal(notif, reason, add_to_history, false);
 	}
-	trim_memory();
+	schedule_trim_memory(state);
 	emit_notifications_changed(state);
 }
 

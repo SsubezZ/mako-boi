@@ -184,8 +184,24 @@ static void set_font_options(cairo_t *cairo, struct mako_surface *surface) {
 // Removes leading and trailing lines that contain no visible text. Markup tags
 // are ignored when deciding whether a line is empty, and lines that change the
 // tag nesting depth are kept so the markup stays balanced.
+static bool is_markup_tag(const char *p, const char *line_end) {
+	if (*p != '<') {
+		return false;
+	}
+	const char *close = memchr(p, '>', line_end - p);
+	if (close == NULL) {
+		return false;
+	}
+	const char *name = p + 1;
+	if (name < close && *name == '/') {
+		++name;
+	}
+	// Pango tag names always start with an ASCII letter. Anything else (for
+	// example "a < b") is ordinary text, not markup.
+	return name < close && isalpha((unsigned char)*name);
+}
+
 static void trim_empty_lines(char *text) {
-	bool markup = pango_parse_markup(text, -1, 0, NULL, NULL, NULL, NULL);
 	char *end = text + strlen(text);
 	int depth = 0;
 	char *first = NULL;
@@ -198,15 +214,13 @@ static void trim_empty_lines(char *text) {
 		bool has_text = false;
 
 		for (char *p = line; p < line_end; ) {
-			if (markup && *p == '<') {
+			if (is_markup_tag(p, line_end)) {
 				char *close = memchr(p, '>', line_end - p);
-				if (close != NULL) {
-					if (close > p + 1 && close[-1] != '/') {
-						depth += p[1] == '/' ? -1 : 1;
-					}
-					p = close + 1;
-					continue;
+				if (close > p + 1 && close[-1] != '/') {
+					depth += p[1] == '/' ? -1 : 1;
 				}
+				p = close + 1;
+				continue;
 			}
 			if (!isspace((unsigned char)*p)) {
 				has_text = true;
@@ -681,6 +695,80 @@ static int render_notification(cairo_t *cairo, struct mako_state *state, struct 
 
 static void clip_rendered_hotspots(struct mako_notification *notif,
 		int32_t top, int32_t bottom);
+static void clear_rendered_hotspots(struct mako_notification *notif);
+
+static uint64_t hash_bytes(uint64_t h, const void *data, size_t len) {
+	const unsigned char *bytes = data;
+	for (size_t i = 0; i < len; ++i) {
+		h ^= bytes[i];
+		h *= 1099511628211ULL;
+	}
+	return h;
+}
+
+static uint64_t hash_u64(uint64_t h, uint64_t value) {
+	return hash_bytes(h, &value, sizeof(value));
+}
+
+static uint64_t hash_string(uint64_t h, const char *value) {
+	if (value == NULL) {
+		return hash_u64(h, 0);
+	}
+	return hash_bytes(h, value, strlen(value) + 1);
+}
+
+// Fingerprint every input that can change a row's height. The formatted text
+// is included too, so a notification update invalidates the cached height.
+static uint64_t notification_row_hash(struct mako_surface *surface,
+		struct mako_style *style, const char *text, struct mako_icon *icon,
+		int progress, struct wl_list *actions) {
+	uint64_t h = 1469598103934665603ULL;
+	h = hash_string(h, text);
+	h = hash_string(h, style->font);
+	h = hash_u64(h, (uint32_t)surface->width);
+	h = hash_u64(h, (uint32_t)style->width);
+	h = hash_u64(h, (uint32_t)style->height);
+	h = hash_u64(h, (uint32_t)style->padding.top);
+	h = hash_u64(h, (uint32_t)style->padding.bottom);
+	h = hash_u64(h, (uint32_t)style->padding.left);
+	h = hash_u64(h, (uint32_t)style->padding.right);
+	h = hash_u64(h, (uint32_t)style->border_size);
+	h = hash_u64(h, (uint32_t)style->border_radius.top);
+	h = hash_u64(h, (uint32_t)style->border_radius.right);
+	h = hash_u64(h, (uint32_t)style->border_radius.bottom);
+	h = hash_u64(h, (uint32_t)style->border_radius.left);
+	h = hash_u64(h, style->icons ? 1 : 0);
+	h = hash_u64(h, (uint32_t)style->max_icon_size);
+	h = hash_u64(h, (uint32_t)style->icon_location);
+	h = hash_u64(h, style->action_buttons ? 1 : 0);
+	h = hash_u64(h, (uint32_t)style->action_button_spacing);
+	h = hash_u64(h, (uint32_t)style->action_button_padding.top);
+	h = hash_u64(h, (uint32_t)style->action_button_padding.bottom);
+	h = hash_u64(h, (uint32_t)style->action_button_padding.left);
+	h = hash_u64(h, (uint32_t)style->action_button_padding.right);
+	h = hash_u64(h, (uint32_t)style->action_button_border_size);
+	h = hash_u64(h, (uint32_t)style->progress_height);
+	h = hash_u64(h, (uint32_t)style->progress_spacing);
+	h = hash_u64(h, (uint32_t)progress);
+	if (icon != NULL) {
+		h = hash_u64(h, (uint32_t)icon->width);
+		h = hash_u64(h, (uint32_t)icon->height);
+	} else {
+		h = hash_u64(h, UINT64_MAX);
+	}
+
+	size_t action_count = 0;
+	struct mako_action *action;
+	wl_list_for_each(action, actions, link) {
+		if (action->title == NULL || action->title[0] == '\0') {
+			continue;
+		}
+		h = hash_string(h, action->key);
+		h = hash_string(h, action->title);
+		++action_count;
+	}
+	return hash_u64(h, action_count);
+}
 
 void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 		int *rendered_width, int *rendered_height) {
@@ -699,6 +787,18 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 	cairo_set_operator(cairo, CAIRO_OPERATOR_SOURCE);
 	cairo_paint(cairo);
 	cairo_restore(cairo);
+
+	// The content may have shrunk since the previous frame, so clamp the
+	// scroll offset before laying out to avoid drawing a blank viewport.
+	if (surface->configured && surface->height > 0) {
+		int max_offset = surface->content_height - surface->height;
+		if (max_offset < 0) {
+			max_offset = 0;
+		}
+		if (surface->scroll_offset > max_offset) {
+			surface->scroll_offset = max_offset;
+		}
+	}
 
 	if (surface->configured && surface->height > 0) {
 		cairo_save(cairo);
@@ -780,11 +880,40 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 
 		int draw_y = total_height - surface->scroll_offset;
 		struct mako_icon *icon = (style->icons) ? notif->icon : NULL;
-		int notif_height = render_notification(
-			cairo, state, surface, style, text, icon, draw_y, scale,
-			&notif->hotspot, notif->progress, &notif->actions);
-		clip_rendered_hotspots(notif, 0,
-			surface->configured ? surface->height : total_height);
+		uint64_t row_hash = notification_row_hash(surface, style, text,
+			icon, notif->progress, &notif->actions);
+
+		bool row_cached = notif->row_height_valid &&
+			notif->row_height_scale == scale &&
+			notif->row_height_hash == row_hash;
+		bool row_offscreen = false;
+		if (row_cached) {
+			// draw_y is already relative to the scrolled surface, so the
+			// viewport is [0, surface height], not [scroll_offset, ...].
+			int viewport_bottom =
+				(surface->configured && surface->height > 0) ?
+				surface->height : INT32_MAX;
+			row_offscreen = draw_y + notif->row_height <= 0 ||
+				draw_y >= viewport_bottom;
+		}
+
+		int notif_height;
+		if (row_offscreen) {
+			// The row is entirely outside the visible part of the surface, so
+			// reuse its cached height instead of laying it out and drawing it.
+			notif_height = notif->row_height;
+			clear_rendered_hotspots(notif);
+		} else {
+			notif_height = render_notification(
+				cairo, state, surface, style, text, icon, draw_y, scale,
+				&notif->hotspot, notif->progress, &notif->actions);
+			notif->row_height_valid = true;
+			notif->row_height = notif_height;
+			notif->row_height_scale = scale;
+			notif->row_height_hash = row_hash;
+			clip_rendered_hotspots(notif, 0,
+				surface->configured ? surface->height : total_height);
+		}
 		free(text);
 
 		int notif_width =
@@ -854,23 +983,17 @@ void render(struct mako_surface *surface, struct pool_buffer *buffer, int scale,
 	}
 	if (surface->scroll_offset > max_offset) {
 		surface->scroll_offset = max_offset;
+		surface->clamp_redraw = true;
 	}
 	if (surface->scroll_offset < 0) {
 		surface->scroll_offset = 0;
+		surface->clamp_redraw = true;
 	}
 
-	int available_height = 0;
-	if (surface->surface_output != NULL &&
-			surface->surface_output->height > 0) {
-		available_height = surface->surface_output->height;
-	}
-
-	int desired_height = surface->content_height;
-	if (available_height > 0 && desired_height > available_height) {
-		desired_height = available_height;
-	}
+	// The caller decides whether the surface should grow to fit the content
+	// or stretch to the usable output height, so report the full content size.
 	*rendered_width = max_width;
-	*rendered_height = desired_height;
+	*rendered_height = surface->content_height;
 }
 
 static void clear_rendered_hotspots(struct mako_notification *notif) {

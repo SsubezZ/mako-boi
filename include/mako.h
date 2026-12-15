@@ -33,6 +33,7 @@ struct mako_surface {
 	struct mako_output *layer_surface_output;
 	struct wl_callback *frame_callback;
 	bool configured;
+	bool height_fill; // Surface stretches to the usable output height
 	bool dirty; // Do we need to redraw?
 	int32_t scale;
 
@@ -49,6 +50,7 @@ struct mako_surface {
 	bool backdrop;
 	int32_t scroll_offset;
 	int32_t content_height;
+	bool clamp_redraw;
 	struct mako_hotspot dismiss_hotspot;
 };
 
@@ -88,6 +90,7 @@ struct mako_state {
 	struct wl_list notifications; // mako_notification::link
 	struct wl_list history; // mako_notification::link
 	struct wl_array current_modes; // char *
+	struct mako_timer *trim_timer;
 
 	int argc;
 	char **argv;

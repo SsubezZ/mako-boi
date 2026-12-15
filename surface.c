@@ -78,6 +78,22 @@ void trim_memory(void) {
 #endif
 }
 
+static void handle_trim_memory(void *data) {
+	struct mako_state *state = data;
+	state->trim_timer = NULL;
+	trim_memory();
+}
+
+// Closing a notification should not block on a malloc_trim() heap walk. Batch
+// bursts of closes into a single trim shortly afterwards.
+void schedule_trim_memory(struct mako_state *state) {
+	if (state->trim_timer != NULL) {
+		return;
+	}
+	state->trim_timer = add_event_loop_timer(&state->event_loop, 500,
+		handle_trim_memory, state);
+}
+
 struct mako_surface *create_surface(struct mako_state *state, const char *output,
 		enum zwlr_layer_shell_v1_layer layer, uint32_t anchor) {
 	struct mako_surface *surface = calloc(1, sizeof(*surface));
