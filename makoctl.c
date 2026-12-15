@@ -1188,6 +1188,34 @@ int main(int argc, char *argv[]) {
 		return 1;
 	}
 
+	// Check the owner first: calling a method on a name without an owner
+	// would trigger D-Bus activation and start mako. NameHasOwner is handled
+	// by the bus daemon, so it never activates the service.
+	sd_bus_error error = SD_BUS_ERROR_NULL;
+	sd_bus_message *reply = NULL;
+	ret = sd_bus_call_method(bus, "org.freedesktop.DBus",
+		"/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
+		&error, &reply, "s", "org.freedesktop.Notifications");
+	if (ret < 0) {
+		log_neg_errno(ret, "failed to check whether mako is running");
+		sd_bus_error_free(&error);
+		sd_bus_unref(bus);
+		return 1;
+	}
+	int has_owner = 0;
+	ret = sd_bus_message_read(reply, "b", &has_owner);
+	sd_bus_message_unref(reply);
+	sd_bus_error_free(&error);
+	if (ret < 0) {
+		log_neg_errno(ret, "failed to check whether mako is running");
+		sd_bus_unref(bus);
+		return 1;
+	} else if (!has_owner) {
+		fprintf(stderr, "mako is not running\n");
+		sd_bus_unref(bus);
+		return 1;
+	}
+
 	if (strcmp(cmd, "dismiss") == 0) {
 		ret = run_dismiss(bus, cmd_argc, cmd_argv);
 	} else if (strcmp(cmd, "invoke") == 0) {
