@@ -320,6 +320,7 @@ static void reapply_config(struct mako_state *state) {
 	}
 
 	if (state->center_visible) {
+		center_ensure_backdrop(state);
 		center_get_surface(state, true);
 	}
 

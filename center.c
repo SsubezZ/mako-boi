@@ -36,6 +36,25 @@ struct mako_surface *center_get_surface(struct mako_state *state, bool create) {
 	return surface;
 }
 
+void center_ensure_backdrop(struct mako_state *state) {
+	if (state->center_backdrop != NULL) {
+		return;
+	}
+
+	struct mako_style *style = &state->config.center_style;
+	struct mako_surface *backdrop = create_surface(state, style->output,
+		style->layer,
+		ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
+		ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
+		ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
+		ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
+	if (backdrop != NULL) {
+		backdrop->backdrop = true;
+		state->center_backdrop = backdrop;
+		set_dirty(backdrop);
+	}
+}
+
 void center_set_dirty(struct mako_state *state) {
 	if (state->center_visible && state->center_surface != NULL) {
 		set_dirty(state->center_surface);
@@ -82,20 +101,7 @@ void center_set_visible(struct mako_state *state, bool visible) {
 	}
 
 	if (visible) {
-		struct mako_style *style = &state->config.center_style;
-		if (state->center_backdrop == NULL) {
-			struct mako_surface *backdrop = create_surface(state,
-				style->output, style->layer,
-				ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
-				ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
-				ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
-				ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
-			if (backdrop != NULL) {
-				backdrop->backdrop = true;
-				state->center_backdrop = backdrop;
-				set_dirty(backdrop);
-			}
-		}
+		center_ensure_backdrop(state);
 
 		struct mako_surface *center_surface = center_get_surface(state, true);
 
@@ -114,7 +120,10 @@ void center_set_visible(struct mako_state *state, bool visible) {
 		}
 
 		wl_list_for_each(notif, &state->notifications, link) {
-			apply_each_criteria(&state->config.criteria, notif, true);
+			if (apply_each_criteria(&state->config.criteria, notif,
+					true) == -1) {
+				fprintf(stderr, "Failed to apply criteria\n");
+			}
 			center_invalidate_notification(notif);
 		}
 		wl_list_for_each(notif, &state->history, link) {
@@ -135,7 +144,10 @@ void center_set_visible(struct mako_state *state, bool visible) {
 		}
 
 		wl_list_for_each(notif, &state->notifications, link) {
-			apply_each_criteria(&state->config.criteria, notif, true);
+			if (apply_each_criteria(&state->config.criteria, notif,
+					true) == -1) {
+				fprintf(stderr, "Failed to apply criteria\n");
+			}
 			center_invalidate_notification(notif);
 		}
 
@@ -183,5 +195,6 @@ void center_scroll(struct mako_surface *surface, int amount) {
 void center_dismiss(struct mako_state *state) {
 	close_all_notifications(state, MAKO_NOTIFICATION_CLOSE_DISMISSED, false);
 	clear_history(state);
-	center_set_dirty(state);
+	// Match the center's Dismiss button, which also closes the center.
+	center_set_visible(state, false);
 }

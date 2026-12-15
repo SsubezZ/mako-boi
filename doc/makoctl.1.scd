@@ -24,10 +24,10 @@ Sends IPC commands to the running mako daemon via dbus.
 		Dismiss all notifications.
 
 	*-c, --center*
-		Dismiss all notifications shown in the center and clear the history
-		buffer. This mirrors the center's Dismiss button. Transient
-		notifications are dismissed as well. Cannot be combined with *-a*,
-		*-g* or *-n*.
+		Dismiss all notifications shown in the center, clear the history
+		buffer and close the center. This mirrors the center's Dismiss
+		button. Transient notifications are dismissed as well. Cannot be
+		combined with *-a*, *-g* or *-n*.
 
 	*-g, --group*
 		Dismiss the first notification group.
