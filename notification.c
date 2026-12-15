@@ -72,7 +72,8 @@ void resume_notification_timer(struct mako_notification *notif) {
 	notif->remaining_timeout = 0;
 }
 
-void reset_notification(struct mako_notification *notif) {
+// Releases everything a notification owns, without re-allocating defaults.
+static void clear_notification_data(struct mako_notification *notif) {
 	struct mako_action *action, *tmp;
 	wl_list_for_each_safe(action, tmp, &notif->actions, link) {
 		wl_list_remove(&action->link);
@@ -81,16 +82,11 @@ void reset_notification(struct mako_notification *notif) {
 		free(action);
 	}
 
-	notif->urgency = MAKO_NOTIFICATION_URGENCY_UNKNOWN;
-	notif->progress = -1;
-	notif->close_reason = MAKO_NOTIFICATION_CLOSE_UNKNOWN;
-	notif->in_history = false;
-	notif->transient = false;
-
 	destroy_timer(notif->timer);
 	notif->timer = NULL;
-	notif->timer_paused = false;
-	notif->remaining_timeout = 0;
+
+	destroy_icon(notif->icon);
+	notif->icon = NULL;
 
 	free(notif->app_name);
 	free(notif->app_icon);
@@ -99,10 +95,31 @@ void reset_notification(struct mako_notification *notif) {
 	free(notif->category);
 	free(notif->desktop_entry);
 	free(notif->tag);
+	notif->app_name = NULL;
+	notif->app_icon = NULL;
+	notif->summary = NULL;
+	notif->body = NULL;
+	notif->category = NULL;
+	notif->desktop_entry = NULL;
+	notif->tag = NULL;
+
 	if (notif->image_data != NULL) {
 		free(notif->image_data->data);
 		free(notif->image_data);
+		notif->image_data = NULL;
 	}
+}
+
+void reset_notification(struct mako_notification *notif) {
+	clear_notification_data(notif);
+
+	notif->urgency = MAKO_NOTIFICATION_URGENCY_UNKNOWN;
+	notif->progress = -1;
+	notif->close_reason = MAKO_NOTIFICATION_CLOSE_UNKNOWN;
+	notif->in_history = false;
+	notif->transient = false;
+	notif->timer_paused = false;
+	notif->remaining_timeout = 0;
 
 	notif->app_name = strdup("");
 	notif->app_icon = strdup("");
@@ -111,11 +128,6 @@ void reset_notification(struct mako_notification *notif) {
 	notif->category = strdup("");
 	notif->desktop_entry = strdup("");
 	notif->tag = strdup("");
-
-	notif->image_data = NULL;
-
-	destroy_icon(notif->icon);
-	notif->icon = NULL;
 }
 
 struct mako_notification *create_notification(struct mako_state *state) {
@@ -144,15 +156,7 @@ void destroy_notification(struct mako_notification *notif) {
 
 	wl_list_remove(&notif->link);
 
-	reset_notification(notif);
-
-	free(notif->app_name);
-	free(notif->app_icon);
-	free(notif->summary);
-	free(notif->body);
-	free(notif->category);
-	free(notif->desktop_entry);
-	free(notif->tag);
+	clear_notification_data(notif);
 
 	finish_style(&notif->style);
 	free(notif);
@@ -167,15 +171,22 @@ static void maybe_close_empty_center(struct mako_state *state, bool dismissed) {
 	center_set_visible(state, false);
 }
 
-void close_notification(struct mako_notification *notif,
+static void remove_history_notification_internal(struct mako_state *state,
+		struct mako_notification *notif);
+
+static void close_notification_internal(struct mako_notification *notif,
 		enum mako_notification_close_reason reason,
-		bool add_to_history) {
+		bool add_to_history, bool emit_events) {
 	struct mako_state *state = notif->state;
 
 	if (notif->in_history) {
 		// Archived notifications have already been reported as closed. Remove
 		// them from history without re-archiving or re-notifying.
-		remove_history_notification(state, notif);
+		remove_history_notification_internal(state, notif);
+		if (emit_events) {
+			center_set_dirty(state);
+			emit_notifications_changed(state);
+		}
 		return;
 	}
 
@@ -219,7 +230,9 @@ void close_notification(struct mako_notification *notif,
 			clear_history(state);
 		}
 		trim_memory();
-		emit_notifications_changed(state);
+		if (emit_events) {
+			emit_notifications_changed(state);
+		}
 		maybe_close_empty_center(state, dismissed);
 		return;
 	}
@@ -249,11 +262,19 @@ void close_notification(struct mako_notification *notif,
 	}
 
 	trim_memory();
-	emit_notifications_changed(state);
+	if (emit_events) {
+		emit_notifications_changed(state);
+	}
 	maybe_close_empty_center(state, dismissed);
 }
 
-void remove_history_notification(struct mako_state *state,
+void close_notification(struct mako_notification *notif,
+		enum mako_notification_close_reason reason,
+		bool add_to_history) {
+	close_notification_internal(notif, reason, add_to_history, true);
+}
+
+static void remove_history_notification_internal(struct mako_state *state,
 		struct mako_notification *notif) {
 	if (!notif->in_history) {
 		return;
@@ -264,6 +285,15 @@ void remove_history_notification(struct mako_state *state,
 	wl_list_init(&notif->link);
 	notif->in_history = false;
 	destroy_notification(notif);
+}
+
+void remove_history_notification(struct mako_state *state,
+		struct mako_notification *notif) {
+	if (!notif->in_history) {
+		return;
+	}
+
+	remove_history_notification_internal(state, notif);
 
 	center_set_dirty(state);
 	emit_notifications_changed(state);
@@ -271,10 +301,17 @@ void remove_history_notification(struct mako_state *state,
 }
 
 void clear_history(struct mako_state *state) {
+	if (wl_list_empty(&state->history)) {
+		return;
+	}
+
 	struct mako_notification *notif, *tmp;
 	wl_list_for_each_safe(notif, tmp, &state->history, link) {
-		remove_history_notification(state, notif);
+		remove_history_notification_internal(state, notif);
 	}
+
+	center_set_dirty(state);
+	emit_notifications_changed(state);
 	trim_memory();
 }
 
@@ -331,9 +368,10 @@ void close_all_notifications(struct mako_state *state,
 		bool add_to_history) {
 	struct mako_notification *notif, *tmp;
 	wl_list_for_each_safe(notif, tmp, &state->notifications, link) {
-		close_notification(notif, reason, add_to_history);
+		close_notification_internal(notif, reason, add_to_history, false);
 	}
 	trim_memory();
+	emit_notifications_changed(state);
 }
 
 static size_t trim_space(char *dst, const char *src) {
@@ -421,64 +459,6 @@ char *format_notif_text(char variable, bool *markup, void *data) {
 	return NULL;
 }
 
-size_t format_text(const char *format, char *buf, mako_format_func_t format_func, void *data) {
-	size_t len = 0;
-
-	const char *last = format;
-	while (1) {
-		char *current = strchr(last, '%');
-		if (current == NULL || current[1] == '\0') {
-			size_t tail_len = strlen(last);
-			if (buf != NULL) {
-				memcpy(buf + len, last, tail_len + 1);
-			}
-			len += tail_len;
-			break;
-		}
-
-		size_t chunk_len = current - last;
-		if (buf != NULL) {
-			memcpy(buf + len, last, chunk_len);
-		}
-		len += chunk_len;
-
-		char *value = NULL;
-		bool markup = false;
-
-		if (current[1] == '%') {
-			value = strdup("%");
-		} else {
-			value = format_func(current[1], &markup, data);
-		}
-		if (value == NULL) {
-			value = strdup("");
-		}
-
-		size_t value_len;
-		if (!markup || !pango_parse_markup(value, -1, 0, NULL, NULL, NULL, NULL)) {
-			char *escaped = NULL;
-			if (buf != NULL) {
-				escaped = buf + len;
-			}
-			value_len = escape_markup(value, escaped);
-		} else {
-			value_len = strlen(value);
-			if (buf != NULL) {
-				memcpy(buf + len, value, value_len);
-			}
-		}
-		free(value);
-
-		len += value_len;
-		last = current + 2;
-	}
-
-	if (buf != NULL) {
-		trim_space(buf, buf);
-	}
-	return len;
-}
-
 static bool append_text(char **buf, size_t *cap, size_t *len,
 		const char *text, size_t text_len) {
 	if (*len + text_len + 1 > *cap) {
@@ -502,8 +482,8 @@ static bool append_text(char **buf, size_t *cap, size_t *len,
 	return true;
 }
 
-// Single-pass variant of format_text() that owns and returns its buffer. This
-// avoids formatting the whole string twice just to measure it.
+// Formats `format` into a newly allocated buffer, escaping values that are not
+// valid markup.
 char *format_text_alloc(const char *format, mako_format_func_t format_func,
 		void *data) {
 	size_t cap = 0, len = 0;

@@ -106,6 +106,7 @@ static int handle_notify(sd_bus_message *msg, void *data,
 	}
 
 	struct mako_notification *notif = NULL;
+	bool new_notif = false;
 	if (replaces_id > 0) {
 		notif = get_notification(state, replaces_id);
 	}
@@ -117,6 +118,7 @@ static int handle_notify(sd_bus_message *msg, void *data,
 		// way, make a new notification.
 		replaces_id = 0; // In case they got lucky and passed the next id.
 		notif = create_notification(state);
+		new_notif = true;
 	}
 
 	if (notif == NULL) {
@@ -134,21 +136,22 @@ static int handle_notify(sd_bus_message *msg, void *data,
 
 	ret = sd_bus_message_enter_container(msg, 'a', "s");
 	if (ret < 0) {
-		return ret;
+		goto error_parse;
 	}
 
 	while (1) {
 		const char *action_key, *action_title;
 		ret = sd_bus_message_read(msg, "ss", &action_key, &action_title);
 		if (ret < 0) {
-			return ret;
+			goto error_parse;
 		} else if (ret == 0) {
 			break;
 		}
 
 		struct mako_action *action = calloc(1, sizeof(struct mako_action));
 		if (action == NULL) {
-			return -1;
+			ret = -1;
+			goto error_parse;
 		}
 		action->notification = notif;
 		action->key = strdup(action_key);
@@ -159,18 +162,18 @@ static int handle_notify(sd_bus_message *msg, void *data,
 
 	ret = sd_bus_message_exit_container(msg);
 	if (ret < 0) {
-		return ret;
+		goto error_parse;
 	}
 
 	ret = sd_bus_message_enter_container(msg, 'a', "{sv}");
 	if (ret < 0) {
-		return ret;
+		goto error_parse;
 	}
 
 	while (1) {
 		ret = sd_bus_message_enter_container(msg, 'e', "sv");
 		if (ret < 0) {
-			return ret;
+			goto error_parse;
 		} else if (ret == 0) {
 			break;
 		}
@@ -178,7 +181,7 @@ static int handle_notify(sd_bus_message *msg, void *data,
 		const char *hint = NULL;
 		ret = sd_bus_message_read(msg, "s", &hint);
 		if (ret < 0) {
-			return ret;
+			goto error_parse;
 		}
 
 		if (strcmp(hint, "urgency") == 0) {
@@ -186,46 +189,47 @@ static int handle_notify(sd_bus_message *msg, void *data,
 			const char *contents = NULL;
 			ret = sd_bus_message_peek_type(msg, NULL, &contents);
 			if (ret < 0) {
-				return ret;
+				goto error_parse;
 			}
 
 			if (strcmp(contents, "u") == 0) {
 				uint32_t urgency = 0;
 				ret = sd_bus_message_read(msg, "v", "u", &urgency);
 				if (ret < 0) {
-					return ret;
+					goto error_parse;
 				}
 				notif->urgency = urgency;
 			} else if (strcmp(contents, "y") == 0) {
 				uint8_t urgency = 0;
 				ret = sd_bus_message_read(msg, "v", "y", &urgency);
 				if (ret < 0) {
-					return ret;
+					goto error_parse;
 				}
 				notif->urgency = urgency;
 			} else if (strcmp(contents, "i") == 0) {
 				int32_t urgency = 0;
 				ret = sd_bus_message_read(msg, "v", "i", &urgency);
 				if (ret < 0) {
-					return ret;
+					goto error_parse;
 				}
 				notif->urgency = urgency;
 			} else {
 				fprintf(stderr, "Unsupported variant type for \"urgency\": \"%s\"\n", contents);
-				return -1;
+				ret = -1;
+				goto error_parse;
 			}
 		} else if (strcmp(hint, "transient") == 0) {
 			int transient = 0;
 			ret = sd_bus_message_read(msg, "v", "b", &transient);
 			if (ret < 0) {
-				return ret;
+				goto error_parse;
 			}
 			notif->transient = transient;
 		} else if (strcmp(hint, "category") == 0) {
 			const char *category = NULL;
 			ret = sd_bus_message_read(msg, "v", "s", &category);
 			if (ret < 0) {
-				return ret;
+				goto error_parse;
 			}
 			free(notif->category);
 			notif->category = strdup(category);
@@ -233,7 +237,7 @@ static int handle_notify(sd_bus_message *msg, void *data,
 			const char *desktop_entry = NULL;
 			ret = sd_bus_message_read(msg, "v", "s", &desktop_entry);
 			if (ret < 0) {
-				return ret;
+				goto error_parse;
 			}
 			free(notif->desktop_entry);
 			notif->desktop_entry = strdup(desktop_entry);
@@ -241,7 +245,7 @@ static int handle_notify(sd_bus_message *msg, void *data,
 			int32_t progress = 0;
 			ret = sd_bus_message_read(msg, "v", "i", &progress);
 			if (ret < 0) {
-				return ret;
+				goto error_parse;
 			}
 			notif->progress = progress;
 		} else if (strcmp(hint, "image-path") == 0 ||
@@ -249,7 +253,7 @@ static int handle_notify(sd_bus_message *msg, void *data,
 			const char *image_path = NULL;
 			ret = sd_bus_message_read(msg, "v", "s", &image_path);
 			if (ret < 0) {
-				return ret;
+				goto error_parse;
 			}
 			// image-path is higher priority than app_icon, so just overwrite
 			// it. We're guaranteed to be doing this after reading the "real"
@@ -262,7 +266,7 @@ static int handle_notify(sd_bus_message *msg, void *data,
 			const char *tag = NULL;
 			ret = sd_bus_message_read(msg, "v", "s", &tag);
 			if (ret < 0) {
-				return ret;
+				goto error_parse;
 			}
 			notif->tag = strdup(tag);
 		} else if (strcmp(hint, "image-data") == 0 ||
@@ -270,18 +274,19 @@ static int handle_notify(sd_bus_message *msg, void *data,
 				strcmp(hint, "icon_data") == 0) {  // Even more deprecated.
 			ret = sd_bus_message_enter_container(msg, 'v', "(iiibiiay)");
 			if (ret < 0) {
-				return ret;
+				goto error_parse;
 			}
 
 			ret = sd_bus_message_enter_container(msg, 'r', "iiibiiay");
 			if (ret < 0) {
-				return ret;
+				goto error_parse;
 			}
 
 			struct mako_image_data *image_data =
 				calloc(1, sizeof(struct mako_image_data));
 			if (image_data == NULL) {
-				return -1;
+				ret = -1;
+				goto error_parse;
 			}
 
 			ret = sd_bus_message_read(msg, "iiibii", &image_data->width,
@@ -290,7 +295,7 @@ static int handle_notify(sd_bus_message *msg, void *data,
 					&image_data->channels);
 			if (ret < 0) {
 				free(image_data);
-				return ret;
+				goto error_parse;
 			}
 
 			// The hint is attacker-controlled and feeds both our allocation
@@ -344,20 +349,21 @@ static int handle_notify(sd_bus_message *msg, void *data,
 				}
 				free(image_data);
 				if (ret < 0) {
-					return ret;
+					goto error_parse;
 				}
 			} else {
 				uint8_t *data = calloc(image_len, sizeof(uint8_t));
 				if (data == NULL) {
 					free(image_data);
-					return -1;
+					ret = -1;
+					goto error_parse;
 				}
 
 				ret = sd_bus_message_enter_container(msg, 'a', "y");
 				if (ret < 0) {
 					free(data);
 					free(image_data);
-					return ret;
+					goto error_parse;
 				}
 
 				// Ignore the extra padding bytes in the last row if present.
@@ -367,7 +373,7 @@ static int handle_notify(sd_bus_message *msg, void *data,
 					if (ret < 0){
 						free(data);
 						free(image_data);
-						return ret;
+						goto error_parse;
 					}
 					data[index] = tmp;
 				}
@@ -381,41 +387,41 @@ static int handle_notify(sd_bus_message *msg, void *data,
 
 				ret = sd_bus_message_exit_container(msg);
 				if (ret < 0) {
-					return ret;
+					goto error_parse;
 				}
 
 				ret = sd_bus_message_exit_container(msg);
 				if (ret < 0) {
-					return ret;
+					goto error_parse;
 				}
 
 				ret = sd_bus_message_exit_container(msg);
 				if (ret < 0) {
-					return ret;
+					goto error_parse;
 				}
 			}
 		} else {
 			ret = sd_bus_message_skip(msg, "v");
 			if (ret < 0) {
-				return ret;
+				goto error_parse;
 			}
 		}
 
 		ret = sd_bus_message_exit_container(msg);
 		if (ret < 0) {
-			return ret;
+			goto error_parse;
 		}
 	}
 
 	ret = sd_bus_message_exit_container(msg);
 	if (ret < 0) {
-		return ret;
+		goto error_parse;
 	}
 
 	int32_t requested_timeout;
 	ret = sd_bus_message_read(msg, "i", &requested_timeout);
 	if (ret < 0) {
-		return ret;
+		goto error_parse;
 	}
 	notif->requested_timeout = requested_timeout;
 
@@ -499,6 +505,12 @@ static int handle_notify(sd_bus_message *msg, void *data,
 	set_dirty(notif->surface);
 
 	return sd_bus_reply_method_return(msg, "u", notif->id);
+
+error_parse:
+	if (new_notif) {
+		destroy_notification(notif);
+	}
+	return ret;
 }
 
 static int handle_close_notification(sd_bus_message *msg, void *data,

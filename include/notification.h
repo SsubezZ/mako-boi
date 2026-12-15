@@ -107,7 +107,6 @@ void remove_history_notification(struct mako_state *state,
 void clear_history(struct mako_state *state);
 char *format_hidden_text(char variable, bool *markup, void *data);
 char *format_notif_text(char variable, bool *markup, void *data);
-size_t format_text(const char *format, char *buf, mako_format_func_t func, void *data);
 char *format_text_alloc(const char *format, mako_format_func_t func, void *data);
 struct mako_notification *get_notification(struct mako_state *state, uint32_t id);
 struct mako_notification *get_tagged_notification(struct mako_state *state, const char *tag, const char *app_name);
