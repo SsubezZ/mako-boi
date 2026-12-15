@@ -131,6 +131,10 @@ static char *resolve_icon(struct mako_notification *notif) {
 		}
 	}
 
+	if (!validate_icon_name(icon_name)) {
+		return NULL;
+	}
+
 	static const char fallback[] = "%s:/usr/share/icons/hicolor";
 	char *search = mako_asprintf(fallback, notif->style.icon_path);
 
@@ -144,10 +148,6 @@ static char *resolve_icon(struct mako_notification *notif) {
 
 	char *icon_path = NULL;
 	int32_t last_icon_size = 0;
-
-	if (!validate_icon_name(icon_name)) {
-		return NULL;
-	}
 
 	while (theme_path) {
 		if (strlen(theme_path) == 0) {
