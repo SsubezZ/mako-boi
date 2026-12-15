@@ -193,7 +193,7 @@ void init_default_style(struct mako_style *style) {
 
 	style->output = strdup("");
 	style->layer = ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY;
-	style->max_visible = 5;
+	style->max_visible = -1;
 
 	style->anchor =
 		ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT;

@@ -585,10 +585,12 @@ Default when grouped: (%g) <b>%s</b>\\n%b
 	Default: none
 
 *max-visible*=_n_
-	Set maximum number of visible notifications to _n_. Older notifications will
-	be hidden. If -1, all notifications are visible.
+	Set maximum number of visible notifications to _n_. Older notifications
+	beyond this limit are hidden behind a placeholder. If -1, every
+	notification is shown and the toast area scrolls when it is taller than
+	the output.
 
-	Default: 5
+	Default: -1 (unlimited)
 
 *output*=_name_
 	Show notifications on the specified output. If empty, notifications will
