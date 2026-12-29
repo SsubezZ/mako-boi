@@ -137,6 +137,7 @@ struct mako_config {
 	uint32_t sort_criteria; //enum mako_sort_criteria
 	uint32_t sort_asc;
 	int32_t max_history;
+	bool fullscreen_ignore_exclusive_zone;
 
 	// The notification center is a dedicated layer surface. Its style is
 	// configured with the `center-` option prefix.

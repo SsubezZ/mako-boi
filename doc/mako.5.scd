@@ -178,6 +178,16 @@ with a _center-_ prefix. The most relevant ones are listed below.
 
 	Default: 0
 
+*fullscreen-ignore-exclusive-zone*=0|1
+	Temporarily use an exclusive zone of -1 on all mako surfaces (toasts,
+	center, and center backdrop) while a fullscreen window is focused, so
+	they ignore other layers' exclusive zones such as a status bar and
+	extend to the output edges. Only the output containing the fullscreen
+	window is affected. Requires the compositor to support
+	_zwlr-foreign-toplevel-manager-unstable-v1_ version 2 or newer.
+
+	Default: 1
+
 *center-margin*=_directional_
 	Margin around the list of notification cards inside the center. The
 	left and right margins inset the rows, while the top and bottom margins

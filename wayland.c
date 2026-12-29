@@ -721,6 +721,252 @@ static const struct zwlr_layer_surface_v1_listener layer_surface_listener = {
 };
 
 
+static uint32_t toplevel_state_mask(struct wl_array *states) {
+	uint32_t mask = 0;
+	uint32_t *state;
+	wl_array_for_each(state, states) {
+		if (*state < 32) {
+			mask |= 1u << *state;
+		}
+	}
+	return mask;
+}
+
+static bool toplevel_on_output(struct mako_toplevel *toplevel,
+		struct wl_output *wl_output) {
+	if (wl_output == NULL) {
+		return false;
+	}
+	struct wl_output **out;
+	wl_array_for_each(out, &toplevel->outputs) {
+		if (*out == wl_output) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static void remove_toplevel_output(struct mako_toplevel *toplevel,
+		struct wl_output *wl_output) {
+	struct wl_output **out;
+	size_t i = 0;
+	wl_array_for_each(out, &toplevel->outputs) {
+		if (*out == wl_output) {
+			size_t elem = sizeof(*out);
+			size_t remaining = toplevel->outputs.size - (i + 1) * elem;
+			if (remaining > 0) {
+				memmove((uint8_t *)toplevel->outputs.data + i * elem,
+					(uint8_t *)toplevel->outputs.data + (i + 1) * elem,
+					remaining);
+			}
+			toplevel->outputs.size -= elem;
+			return;
+		}
+		++i;
+	}
+}
+
+static bool fullscreen_on_output(struct mako_state *state,
+		struct mako_output *output) {
+	if (!state->config.fullscreen_ignore_exclusive_zone ||
+			state->active_fullscreen_toplevel == NULL) {
+		return false;
+	}
+	if (output == NULL) {
+		return true;
+	}
+	return toplevel_on_output(state->active_fullscreen_toplevel,
+		output->wl_output);
+}
+
+static int32_t surface_exclusive_zone(struct mako_state *state,
+		struct mako_surface *surface) {
+	struct mako_output *output = surface->layer_surface_output != NULL ?
+		surface->layer_surface_output : surface->surface_output;
+	if (fullscreen_on_output(state, output)) {
+		return -1;
+	}
+	if (surface->center || surface->backdrop) {
+		return state->config.center_style.exclusive_zone;
+	}
+	return state->config.superstyle.exclusive_zone;
+}
+
+static void update_surface_exclusive_zone(struct mako_state *state,
+		struct mako_surface *surface) {
+	if (surface->layer_surface == NULL) {
+		// The cached value belongs to the layer surface that was just
+		// destroyed. A newly created layer surface starts with a default
+		// zone of 0, so force the next update to send the requested zone.
+		surface->exclusive_zone = INT32_MIN;
+		return;
+	}
+	int32_t zone = surface_exclusive_zone(state, surface);
+	if (surface->exclusive_zone == zone) {
+		return;
+	}
+	surface->exclusive_zone = zone;
+	zwlr_layer_surface_v1_set_exclusive_zone(surface->layer_surface, zone);
+}
+
+static void update_fullscreen_state(struct mako_state *state) {
+	uint32_t activated_bit =
+		1u << ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED;
+	uint32_t fullscreen_bit =
+		1u << ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_FULLSCREEN;
+
+	struct mako_toplevel *toplevel, *activated = NULL;
+	struct mako_toplevel *activated_fullscreen = NULL;
+	wl_list_for_each(toplevel, &state->toplevels, link) {
+		if (!(toplevel->states & activated_bit)) {
+			continue;
+		}
+		if (activated == NULL) {
+			activated = toplevel;
+		}
+		if (toplevel->states & fullscreen_bit) {
+			activated_fullscreen = toplevel;
+			break;
+		}
+	}
+	if (activated_fullscreen != NULL) {
+		activated = activated_fullscreen;
+	}
+	if (activated != NULL) {
+		state->last_activated_toplevel = activated;
+		state->active_fullscreen_toplevel =
+			(activated->states & fullscreen_bit) ? activated : NULL;
+	} else {
+		// No toplevel is activated because focus moved to one of our layer
+		// surfaces (e.g. the notification center). Use the last focused
+		// toplevel so entering or leaving fullscreen still updates our
+		// exclusive zones while the center has focus.
+		struct mako_toplevel *candidate = state->last_activated_toplevel;
+		state->active_fullscreen_toplevel =
+			(candidate != NULL && (candidate->states & fullscreen_bit)) ?
+			candidate : NULL;
+	}
+
+	struct mako_surface *surface;
+	wl_list_for_each(surface, &state->surfaces, link) {
+		if (surface->layer_surface == NULL) {
+			continue;
+		}
+		int32_t zone = surface_exclusive_zone(state, surface);
+		if (surface->exclusive_zone == zone) {
+			continue;
+		}
+		surface->exclusive_zone = zone;
+		zwlr_layer_surface_v1_set_exclusive_zone(surface->layer_surface, zone);
+		set_dirty(surface);
+	}
+}
+
+static void toplevel_handle_state(void *data,
+		struct zwlr_foreign_toplevel_handle_v1 *handle,
+		struct wl_array *states) {
+	struct mako_toplevel *toplevel = data;
+	toplevel->states = toplevel_state_mask(states);
+	update_fullscreen_state(toplevel->state);
+}
+
+static void toplevel_handle_closed(void *data,
+		struct zwlr_foreign_toplevel_handle_v1 *handle) {
+	struct mako_toplevel *toplevel = data;
+	struct mako_state *state = toplevel->state;
+	if (state->active_fullscreen_toplevel == toplevel) {
+		state->active_fullscreen_toplevel = NULL;
+	}
+	if (state->last_activated_toplevel == toplevel) {
+		state->last_activated_toplevel = NULL;
+	}
+	wl_list_remove(&toplevel->link);
+	wl_array_release(&toplevel->outputs);
+	zwlr_foreign_toplevel_handle_v1_destroy(handle);
+	free(toplevel);
+	update_fullscreen_state(state);
+}
+
+static void toplevel_handle_output_enter(void *data,
+		struct zwlr_foreign_toplevel_handle_v1 *handle,
+		struct wl_output *output) {
+	struct mako_toplevel *toplevel = data;
+	if (!toplevel_on_output(toplevel, output)) {
+		struct wl_output **entry =
+			wl_array_add(&toplevel->outputs, sizeof(*entry));
+		if (entry != NULL) {
+			*entry = output;
+		}
+	}
+	update_fullscreen_state(toplevel->state);
+}
+
+static void toplevel_handle_output_leave(void *data,
+		struct zwlr_foreign_toplevel_handle_v1 *handle,
+		struct wl_output *output) {
+	struct mako_toplevel *toplevel = data;
+	remove_toplevel_output(toplevel, output);
+	update_fullscreen_state(toplevel->state);
+}
+
+static const struct zwlr_foreign_toplevel_handle_v1_listener toplevel_listener = {
+	.title = noop,
+	.app_id = noop,
+	.output_enter = toplevel_handle_output_enter,
+	.output_leave = toplevel_handle_output_leave,
+	.state = toplevel_handle_state,
+	.done = noop,
+	.closed = toplevel_handle_closed,
+	.parent = noop,
+};
+
+static void destroy_toplevel(struct mako_toplevel *toplevel) {
+	if (toplevel->state->active_fullscreen_toplevel == toplevel) {
+		toplevel->state->active_fullscreen_toplevel = NULL;
+	}
+	if (toplevel->state->last_activated_toplevel == toplevel) {
+		toplevel->state->last_activated_toplevel = NULL;
+	}
+	wl_list_remove(&toplevel->link);
+	wl_array_release(&toplevel->outputs);
+	zwlr_foreign_toplevel_handle_v1_destroy(toplevel->handle);
+	free(toplevel);
+}
+
+static void foreign_toplevel_manager_handle_toplevel(void *data,
+		struct zwlr_foreign_toplevel_manager_v1 *manager,
+		struct zwlr_foreign_toplevel_handle_v1 *handle) {
+	struct mako_state *state = data;
+	struct mako_toplevel *toplevel = calloc(1, sizeof(*toplevel));
+	if (toplevel == NULL) {
+		return;
+	}
+	toplevel->state = state;
+	toplevel->handle = handle;
+	wl_array_init(&toplevel->outputs);
+	wl_list_insert(&state->toplevels, &toplevel->link);
+	zwlr_foreign_toplevel_handle_v1_add_listener(handle,
+		&toplevel_listener, toplevel);
+}
+
+static void foreign_toplevel_manager_handle_finished(void *data,
+		struct zwlr_foreign_toplevel_manager_v1 *manager) {
+	struct mako_state *state = data;
+	struct mako_toplevel *toplevel, *tmp;
+	wl_list_for_each_safe(toplevel, tmp, &state->toplevels, link) {
+		destroy_toplevel(toplevel);
+	}
+	zwlr_foreign_toplevel_manager_v1_destroy(manager);
+	state->foreign_toplevel_manager = NULL;
+	update_fullscreen_state(state);
+}
+
+static const struct zwlr_foreign_toplevel_manager_v1_listener
+		foreign_toplevel_manager_listener = {
+	.toplevel = foreign_toplevel_manager_handle_toplevel,
+	.finished = foreign_toplevel_manager_handle_finished,
+};
+
 static void handle_global(void *data, struct wl_registry *registry,
 		uint32_t name, const char *interface, uint32_t version) {
 	struct mako_state *state = data;
@@ -734,6 +980,16 @@ static void handle_global(void *data, struct wl_registry *registry,
 	} else if (strcmp(interface, zwlr_layer_shell_v1_interface.name) == 0) {
 		state->layer_shell = wl_registry_bind(registry, name,
 			&zwlr_layer_shell_v1_interface, 1);
+	} else if (strcmp(interface,
+			zwlr_foreign_toplevel_manager_v1_interface.name) == 0) {
+		if (state->foreign_toplevel_manager == NULL) {
+			state->foreign_toplevel_manager = wl_registry_bind(registry,
+				name, &zwlr_foreign_toplevel_manager_v1_interface,
+				version < 3 ? version : 3);
+			zwlr_foreign_toplevel_manager_v1_add_listener(
+				state->foreign_toplevel_manager,
+				&foreign_toplevel_manager_listener, state);
+		}
 	} else if (strcmp(interface, wl_seat_interface.name) == 0) {
 		struct wl_seat *seat =
 			wl_registry_bind(registry, name, &wl_seat_interface, 3);
@@ -772,6 +1028,7 @@ static const struct wl_registry_listener registry_listener = {
 bool init_wayland(struct mako_state *state) {
 	wl_list_init(&state->outputs);
 	wl_list_init(&state->seats);
+	wl_list_init(&state->toplevels);
 
 	state->display = wl_display_connect(NULL);
 	if (state->display == NULL) {
@@ -842,6 +1099,14 @@ void finish_wayland(struct mako_state *state) {
 		destroy_seat(seat);
 	}
 
+	struct mako_toplevel *toplevel, *toplevel_tmp;
+	wl_list_for_each_safe(toplevel, toplevel_tmp, &state->toplevels, link) {
+		destroy_toplevel(toplevel);
+	}
+	if (state->foreign_toplevel_manager != NULL) {
+		zwlr_foreign_toplevel_manager_v1_destroy(
+			state->foreign_toplevel_manager);
+	}
 	if (state->xdg_activation != NULL) {
 		xdg_activation_v1_destroy(state->xdg_activation);
 	}
@@ -929,6 +1194,7 @@ static void send_frame(struct mako_surface *surface) {
 			zwlr_layer_surface_v1_add_listener(surface->layer_surface,
 				&layer_surface_listener, surface);
 			surface->layer_surface_output = output;
+			surface->exclusive_zone = INT32_MIN;
 		}
 		zwlr_layer_surface_v1_set_size(surface->layer_surface, 0, 0);
 		zwlr_layer_surface_v1_set_anchor(surface->layer_surface,
@@ -936,12 +1202,14 @@ static void send_frame(struct mako_surface *surface) {
 			ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
 			ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
 			ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
-		zwlr_layer_surface_v1_set_exclusive_zone(surface->layer_surface, 0);
+		update_surface_exclusive_zone(state, surface);
 		zwlr_layer_surface_v1_set_margin(surface->layer_surface, 0, 0, 0, 0);
 		wl_surface_commit(surface->surface);
 		surface->dirty = false;
 		return;
 	}
+
+	update_surface_exclusive_zone(state, surface);
 
 	surface->current_buffer =
 		get_next_buffer(state->shm, surface->buffers,
@@ -1014,6 +1282,7 @@ static void send_frame(struct mako_surface *surface) {
 			surface->layer, surface->center ? "mako-center" : "notifications");
 		zwlr_layer_surface_v1_add_listener(surface->layer_surface,
 			&layer_surface_listener, surface);
+		surface->exclusive_zone = INT32_MIN;
 
 		// Because we're creating a new surface, we aren't going to draw
 		// anything into it during this call. We don't know what size the
@@ -1075,8 +1344,7 @@ static void send_frame(struct mako_surface *surface) {
 			zwlr_layer_surface_v1_set_keyboard_interactivity(
 				surface->layer_surface, 1);
 		}
-		zwlr_layer_surface_v1_set_exclusive_zone(surface->layer_surface,
-			style->exclusive_zone);
+		update_surface_exclusive_zone(state, surface);
 		zwlr_layer_surface_v1_set_margin(surface->layer_surface,
 			style->outer_margin.top, style->outer_margin.right,
 			style->outer_margin.bottom, style->outer_margin.left);

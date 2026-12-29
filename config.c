@@ -97,6 +97,7 @@ void init_default_config(struct mako_config *config) {
 	config->center_scroll_step = 40;
 
 	config->max_history = 5;
+	config->fullscreen_ignore_exclusive_zone = true;
 	config->sort_criteria = MAKO_SORT_CRITERIA_TIME;
 	config->sort_asc = 0;
 }
@@ -767,7 +768,10 @@ static bool has_prefix(const char *str, const char *prefix) {
 
 static bool apply_config_option(struct mako_config *config, const char *name,
 		const char *value) {
-	if (strcmp(name, "center") == 0) {
+	if (strcmp(name, "fullscreen-ignore-exclusive-zone") == 0) {
+		return parse_boolean(value,
+			&config->fullscreen_ignore_exclusive_zone);
+	} else if (strcmp(name, "center") == 0) {
 		return parse_boolean(value, &config->center);
 	} else if (strcmp(name, "center-fit-height") == 0) {
 		return parse_boolean(value, &config->center_fit_height);
@@ -1257,6 +1261,7 @@ int parse_config_arguments(struct mako_config *config, int argc, char **argv) {
 		{"center-close-on-empty", required_argument, 0, 0},
 		{"center-label", required_argument, 0, 0},
 		{"center-dismiss-label", required_argument, 0, 0},
+		{"fullscreen-ignore-exclusive-zone", required_argument, 0, 0},
 		{"center-label-margin", required_argument, 0, 0},
 		{"center-dismiss-button-margin", required_argument, 0, 0},
 		{"center-header-spacing", required_argument, 0, 0},

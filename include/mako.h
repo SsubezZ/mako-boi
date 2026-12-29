@@ -17,6 +17,7 @@
 #include "notification.h"
 #include "pool-buffer.h"
 #include "cursor-shape-v1-client-protocol.h"
+#include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-activation-v1-client-protocol.h"
 
@@ -42,6 +43,7 @@ struct mako_surface {
 	uint32_t anchor;
 
 	int32_t width, height;
+	int32_t exclusive_zone; // Last zone requested on the layer surface
 	struct pool_buffer buffers[2];
 	struct pool_buffer *current_buffer;
 
@@ -52,6 +54,14 @@ struct mako_surface {
 	int32_t content_height;
 	bool clamp_redraw;
 	struct mako_hotspot dismiss_hotspot;
+};
+
+struct mako_toplevel {
+	struct mako_state *state;
+	struct zwlr_foreign_toplevel_handle_v1 *handle;
+	struct wl_list link; // mako_state::toplevels
+	uint32_t states; // Bitmask of zwlr_foreign_toplevel_handle_v1_state
+	struct wl_array outputs; // struct wl_output *
 };
 
 struct mako_state {
@@ -66,10 +76,14 @@ struct mako_state {
 	struct wl_compositor *compositor;
 	struct wl_shm *shm;
 	struct zwlr_layer_shell_v1 *layer_shell;
+	struct zwlr_foreign_toplevel_manager_v1 *foreign_toplevel_manager;
 	struct xdg_activation_v1 *xdg_activation;
 	struct wp_cursor_shape_manager_v1 *cursor_shape_manager;
 	struct wl_list outputs; // mako_output::link
 	struct wl_list seats; // mako_seat::link
+	struct wl_list toplevels; // mako_toplevel::link
+	struct mako_toplevel *last_activated_toplevel;
+	struct mako_toplevel *active_fullscreen_toplevel;
 
 	struct {
 		uint32_t size;
