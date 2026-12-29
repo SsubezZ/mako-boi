@@ -337,6 +337,13 @@ struct mako_notification *get_tagged_notification(struct mako_state *state,
 			return notif;
 		}
 	}
+	wl_list_for_each(notif, &state->history, link) {
+		if (notif->tag && strlen(notif->tag) != 0 &&
+				strcmp(notif->tag, tag) == 0 &&
+				strcmp(notif->app_name, app_name) == 0) {
+			return notif;
+		}
+	}
 	return NULL;
 }
 

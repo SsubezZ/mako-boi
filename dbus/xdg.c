@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "center.h"
 #include "config.h"
 #include "criteria.h"
 #include "dbus.h"
@@ -425,14 +426,24 @@ static int handle_notify(sd_bus_message *msg, void *data,
 	}
 	notif->requested_timeout = requested_timeout;
 
+	struct mako_surface *old_surface = notif->surface;
 	if (notif->tag) {
-		// Find and replace the existing notfication with a matching tag
-		struct mako_notification *replace_notif = get_tagged_notification(state, notif->tag, app_name);
-		if (replace_notif) {
+		// Find and replace the existing notification with a matching tag
+		struct mako_notification *replace_notif =
+			get_tagged_notification(state, notif->tag, app_name);
+		if (replace_notif != NULL && replace_notif != notif) {
+			old_surface = replace_notif->surface;
+			bool from_history = replace_notif->in_history;
 			notif->id = replace_notif->id;
-			wl_list_insert(&replace_notif->link, &notif->link);
-			destroy_notification(replace_notif);
 			replaces_id = notif->id;
+			if (from_history) {
+				destroy_notification(replace_notif);
+				insert_notification(state, notif);
+				center_set_dirty(state);
+			} else {
+				wl_list_insert(&replace_notif->link, &notif->link);
+				destroy_notification(replace_notif);
+			}
 		}
 	}
 
@@ -448,7 +459,6 @@ static int handle_notify(sd_bus_message *msg, void *data,
 		insert_notification(state, notif);
 	}
 
-	struct mako_surface *old_surface = notif->surface;
 	int match_count = apply_each_criteria(&state->config.criteria, notif, true);
 	if (match_count == -1) {
 		// We encountered an allocation failure or similar while applying
